@@ -1,8 +1,8 @@
 # Sami
 
-**A fast, focused EPUB reader for the Xteink X4 and Xteink X3 e-readers** — with a cover home page, reading statistics, sleep screens that change every night, four built-in reading fonts and Wi-Fi book transfer from any phone or computer.
+**Free, open-source firmware for the Xteink X4 and Xteink X3 e-readers, built on [Microreader](https://github.com/CidVonHighwind/microreader)** — so it's super fast — with a cover home page of your last nine books, reading statistics and a daily goal, sleep screens that change every night, four built-in reading fonts and Wi-Fi book transfer from any phone or computer.
 
-![Sami on the Xteink: cover home page, Reading Stats, book-cover sleep screen and a page in Literata](images/sami/hero.png)
+![Sami on the Xteink X4: cover home page with nine books, Reading Stats, book-cover sleep screen and a page in Literata](images/sami/hero.png)
 
 <p align="center">
   <a href="../../releases/latest/download/sami-firmware.bin"><b>⬇ Download for Xteink X4</b></a>
@@ -14,11 +14,14 @@
   <a href="#installing">How to install</a>
 </p>
 
+> [!NOTE]
+> **New in Build 11:** the cover home page now shows your **9** most recent books (three rows of three), and a font bug from Build 10 is fixed — on the X4, books could show in a blocky font with big gaps between words. If you're on Build 10, please update.
+
 ---
 
 ## About
 
-Sami is custom firmware for the Xteink e-readers, built on top of [Microreader](https://github.com/CidVonHighwind/microreader) by CidVonHighwind. Microreader set out to do one thing very well — render EPUBs beautifully on a small e-ink screen, and stay out of the way — and Sami keeps that core exactly as it is.
+Sami is custom firmware for the Xteink e-readers, built on top of [Microreader](https://github.com/CidVonHighwind/microreader) by CidVonHighwind. Microreader set out to do one thing very well — render EPUBs beautifully on a small e-ink screen, quickly, and stay out of the way — and Sami keeps that core exactly as it is. That's why it's so fast: a book is converted once, the first time you open it, and from then on opening it and turning pages are near-instant (see [Speed](#-speed)).
 
 What Sami adds is everything around the reading: a home page that opens on the books you're actually reading, a calendar that shows how much you read each day, a daily goal to keep a habit going, a shelf for the books you've finished, a sleep screen that shows something different every time you put the reader down, two extra fonts chosen for small screens, and a way to send books over Wi-Fi without a cable or an app.
 
@@ -40,7 +43,7 @@ Both versions are built from the same code and have the same features. The X3 bu
 
 **New in Sami**
 
-- 🏠 **Cover home page** — the covers of your nine most recent books with how far through each you are, plus Finished Books and the Library. Prefer a plain list? One setting switches back.
+- 🏠 **Cover home page** — the covers of your nine most recent books in three rows of three, with how far through each you are, plus Finished Books and the Library. Prefer a plain list? One setting switches back.
 - 📊 **Reading Stats** — a month calendar of how long you read each day, which books, pages, totals, daily average and streaks.
 - 🎯 **Daily Goal** — pick a target from 10 minutes to 2 hours; days that reach it get a flag and streaks count goal days.
 - ✅ **Finished Books** — mark a book finished and it moves to its own shelf, dated, newest first.
@@ -77,7 +80,7 @@ Sami is built to feel instant on a small, slow-refreshing screen:
 
 ### 🏠 Home page, Library and Finished Books
 
-The reader starts on your **cover home page**: the nine books you opened most recently (three rows of three), how far through each you are, and the selected book's title. **▲/▼** move, **▶** opens, **◀** goes to Settings. Books without a cover get a plain title card.
+The reader starts on your **cover home page**: the nine books you opened most recently (three rows of three, newest first), how far through each you are, and the selected book's title. **▲/▼** step through Finished Books, the covers and Library, **▶** opens, **◀** goes to Settings. Books without a cover get a plain title card.
 
 The **Library** lists everything on the card, and **Settings → Book List** can show *Title*, *Title & Percent Read*, *Filename* or *Title & Author*. Finished books move off the list onto their own **Finished Books** shelf.
 
@@ -117,6 +120,8 @@ Sami adds two fonts made for reading on small screens, next to Microreader's Boo
 - **Atkinson Hyperlegible** — a clear sans-serif designed for maximum legibility
 
 Choose one in **Settings → Font**, and set the size (20–32) in **Settings → Font Size** — the same setting as *Font Size* in the book menu. Any `.mfb` fonts in the SD card's `fonts` folder show up in the same list.
+
+On the X4 the reader font is read straight from flash, next to the firmware, and there isn't room for all seven sizes of a big font at once. Sami loads your Font Size first, then the sizes chapter headings use, as many as fit (Atkinson Hyperlegible fits all of them). With the bigger fonts a very large heading may come out a size or two smaller than the book asks for.
 
 ![The same page in Bookerly, Alegreya, Literata and Atkinson Hyperlegible](images/sami/fonts.png)
 
@@ -170,7 +175,7 @@ Your books, reading positions and settings live on the SD card and are kept.
 
 **Going back (X4):** the flasher installs Sami next to your previous firmware. **Settings → Switch to app0 / app1** (at the very bottom) restarts into the other one. On the X3, flash the old firmware again with the web flasher.
 
-**Which version do I have?** It's under the title in Settings, e.g. *Build 10 (2.0-dev.390)*.
+**Which version do I have?** It's under the title in Settings, e.g. *Build 11 (2.0-dev…)*.
 
 <details>
 <summary>Flashing from the command line instead (esptool)</summary>
@@ -234,9 +239,10 @@ Every push to this repository runs [`.github/workflows/build-firmware.yml`](.git
 
 1. builds both firmware files (`esp32c3` for the X4, `esp32c3-x3` for the X3) with exFAT support,
 2. checks each file is a valid app image, that the two differ, and that each fits its device's firmware slot (X4: 6.25 MB, X3: 7.4 MB),
-3. publishes them as a release.
+3. checks the X4's reader fonts still fit next to the firmware in the chip's 8 MB flash window ([`tools/check_font_space.py`](tools/check_font_space.py)) and prints how many text sizes of each font load at once,
+4. publishes them as a release.
 
-Releases are named from the first line of [`release.txt`](release.txt) — `Build 10 - homepage options and fonts` becomes tag `build-10` — and the lines after it become the release's *What's new*. Pushing again with the same name replaces that release. Nothing needs to be installed on your computer.
+Releases are named from the first line of [`release.txt`](release.txt) — `Build 11 - font fix and 9 recent books` becomes tag `build-11` — and the lines after it become the release's *What's new*. Pushing again with the same name replaces that release. Nothing needs to be installed on your computer.
 
 ### Building locally
 
@@ -263,7 +269,7 @@ cmake --build build/desktop
 ./build/desktop/microreader_desktop        # Windows: build\desktop\Release\microreader_desktop.exe
 ```
 
-It uses the repository's `sd/` folder as its SD card: put `.epub` files there, fonts in `sd/fonts/`, sleep images in `sd/sleep/`. Keys: **← →** are ◀ ▶, **↑ ↓** the front buttons, **Q / A** the side buttons, **Enter** is power. The screenshots in this README were taken from the emulator, using public-domain books.
+It uses the repository's `sd/` folder as its SD card: put `.epub` files there, fonts in `sd/fonts/`, sleep images in `sd/sleep/`. Keys: **← →** are ◀ ▶, **↑ ↓** the front buttons, **Q / A** the side buttons, **Enter** is power. The screenshots in this README were rendered from Sami's own screen code on a computer, using public-domain books with simple covers made for them.
 
 **Tests** (Google Test, downloaded automatically):
 
@@ -387,6 +393,10 @@ resources/              fonts and built-in sleep images
 - **Fonts:** [Literata](https://github.com/googlefonts/literata) and [Atkinson Hyperlegible](https://github.com/googlefonts/atkinson-hyperlegible) under the SIL Open Font License.
 - **Flashing:** the [CrossPoint](https://crosspointreader.com/#flash-tools) web flasher.
 - Hyphenation patterns via [Typst hypher](https://github.com/typst/hypher).
+
+## Support
+
+Sami is free. If it makes your reading better and you'd like to say thanks, you can [buy me a coffee on Ko-fi](https://ko-fi.com/harshadp). Bug reports and ideas are just as welcome — open an [issue](../../issues).
 
 ## License
 
