@@ -1,26 +1,32 @@
 #pragma once
 
-// E-ink driver for the Xteink X4 Classic (800x480). Selected by board.h
-// (BOARD_DISPLAY_X4C_MULTI).
+// E-ink driver for the Xteink X4 Classic and X4 Pro (800x480). Selected by
+// board.h (BOARD_DISPLAY_XTEINK_S3).
 //
-// X4 Classic units ship with one of three display controllers on the same
-// glass and the same pins:
+// Both readers ship with one of three display controllers on the same glass
+// and the same pins:
 //   - SSD1677, the X4's controller: epd.h drives it, with the X4's grayscale
 //   - UC8179 and UC8279 ("UltraChip" parts): UcPanel800 below, black & white
 //     only (no grayscale tint pass yet; see can_show_gray())
 //
-// begin() finds out which one it is the way the stock firmware does: reset
-// the panel, send the version command (0x70) and read three bytes back on the
-// data line. Byte 2 names the UltraChip panel. When it isn't one of those,
-// the factory setting "screenType" in NVS (namespace hw_calib) decides:
-// UltraChip values mean UC8179/UC8279, anything else means SSD1677, and with
-// no setting at all the stock firmware assumes UC8279.
+// begin() finds out which one it is by asking the controller over the data
+// line (bit-banged, before the SPI peripheral takes the pins):
+//   - X4 Classic, the way its stock firmware does: reset, send the version
+//     command (0x70), read three bytes. Byte 2 names the UltraChip panel.
+//     When it isn't one of those, the factory setting "screenType" in NVS
+//     (namespace hw_calib) decides: UltraChip values mean UC8179/UC8279,
+//     anything else SSD1677, and with no setting the stock firmware assumes
+//     UC8279.
+//   - X4 Pro: two passes that each read the status (0x71) and five version
+//     bytes; an UltraChip part answers with a real status and a version both
+//     passes agree on (or the 00 00 <panel ID> Xteink documents). Its panel ID
+//     picks UC8279, anything else UC8179. No answer: SSD1677.
 //
-// The probe, the panel IDs, and the UC8179/UC8279 command sequences (init,
+// The probes, the panel IDs, and the UC8179/UC8279 command sequences (init,
 // full and differential refresh, the 800x600 addressing with 120 hidden gate
 // lines, deep sleep) are ported from the FreeInk SDK (MIT), whose X4 Classic
-// support was recovered from the stock firmware and tested on hardware there;
-// see THIRD_PARTY.md. Not yet tested on an X4 Classic with Sami.
+// and X4 Pro support was recovered from the stock firmware and tested on
+// hardware there; see THIRD_PARTY.md. Not yet tested with Sami.
 
 #include <cstring>
 #include <initializer_list>
@@ -36,7 +42,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 
-namespace x4c {
+namespace xteink_s3 {
 
 enum class Controller : uint8_t { SSD1677, UC8179, UC8279 };
 
@@ -126,15 +132,158 @@ inline bool read_screen_type(uint8_t& out) {
   return err == ESP_OK;
 }
 
+inline bool id_is_uc8179(uint8_t id) {
+  return id == 0x01 || id == 0x40;
+}
+inline bool id_is_uc8279(uint8_t id) {
+  return id == 0x02 || id == 0x03 || id == 0x41 || id == 0x42 || id == 0x67 || id == 0x68 || id == 0x69;
+}
+
+// ---- X4 Pro: two-pass status + version probe ----
+
+inline void clock_delay_() {
+  esp_rom_delay_us(1);
+}
+
+inline void write_byte_(uint8_t b) {
+  for (int i = 0; i < 8; ++i) {
+    gpio_set_level(board::kEpdMosi, (b & 0x80) ? 1 : 0);
+    clock_delay_();
+    gpio_set_level(board::kEpdSclk, 1);
+    clock_delay_();
+    gpio_set_level(board::kEpdSclk, 0);
+    b = static_cast<uint8_t>(b << 1);
+  }
+}
+
+// Command, then `len` bytes read back on the (bidirectional) data line.
+inline void command_read_(uint8_t cmd, uint8_t* out, size_t len) {
+  gpio_set_direction(board::kEpdMosi, GPIO_MODE_OUTPUT);
+  gpio_set_level(board::kEpdDc, 0);
+  gpio_set_level(board::kEpdCs, 0);
+  clock_delay_();
+  write_byte_(cmd);
+  gpio_set_level(board::kEpdDc, 1);
+  gpio_set_direction(board::kEpdMosi, GPIO_MODE_INPUT);
+  gpio_set_pull_mode(board::kEpdMosi, GPIO_PULLUP_ONLY);
+  clock_delay_();
+  for (size_t i = 0; i < len; ++i) {
+    uint8_t b = 0;
+    for (int bit = 0; bit < 8; ++bit) {
+      // The controller shifts the next bit out on the falling edge: sample
+      // while the clock is low, then pulse.
+      clock_delay_();
+      b = static_cast<uint8_t>((b << 1) | (gpio_get_level(board::kEpdMosi) ? 1 : 0));
+      gpio_set_level(board::kEpdSclk, 1);
+      clock_delay_();
+      gpio_set_level(board::kEpdSclk, 0);
+    }
+    out[i] = b;
+  }
+  gpio_set_level(board::kEpdCs, 1);
+  gpio_set_pull_mode(board::kEpdMosi, GPIO_FLOATING);
+  gpio_set_direction(board::kEpdMosi, GPIO_MODE_OUTPUT);
+}
+
+inline bool ver_is_floating_(const uint8_t ver[5]) {
+  for (int i = 1; i < 5; ++i)
+    if (ver[i] != ver[0])
+      return false;
+  return true;  // all five the same: nothing is driving the line
+}
+
+inline bool ver_is_stock_id_(const uint8_t ver[5]) {
+  return ver[0] == 0x00 && ver[1] == 0x00 && (id_is_uc8179(ver[2]) || id_is_uc8279(ver[2]));
+}
+
+inline bool flg_driven_(uint8_t flg) {
+  return flg != 0x00 && flg != 0xFF && (flg & 0x01);  // a real status with BUSY_N (idle) set
+}
+
+// One pass: reset, then read the status and version registers.
+inline bool probe_pass_(uint8_t ver[5], uint8_t* flg_out, uint32_t rst_low_ms) {
+  gpio_set_direction(board::kEpdCs, GPIO_MODE_OUTPUT);
+  gpio_set_level(board::kEpdCs, 1);
+  gpio_set_direction(board::kEpdSclk, GPIO_MODE_OUTPUT);
+  gpio_set_level(board::kEpdSclk, 0);
+  gpio_set_direction(board::kEpdDc, GPIO_MODE_OUTPUT);
+  gpio_set_level(board::kEpdDc, 0);
+  gpio_set_direction(board::kEpdMosi, GPIO_MODE_OUTPUT);
+  gpio_set_direction(board::kEpdBusy, GPIO_MODE_INPUT);
+  gpio_set_direction(board::kEpdRst, GPIO_MODE_OUTPUT);
+  gpio_set_level(board::kEpdRst, 1);
+  delay_ms(2);
+  gpio_set_level(board::kEpdRst, 0);
+  delay_ms(rst_low_ms);
+  gpio_set_level(board::kEpdRst, 1);
+  delay_ms(30);
+  uint8_t flg = 0;
+  command_read_(0x71, &flg, 1);
+  command_read_(0x70, ver, 5);
+  if (flg_out)
+    *flg_out = flg;
+  return flg_driven_(flg) && !ver_is_floating_(ver);
+}
+
+// True for an UltraChip controller; `ver` gets the version bytes.
+inline bool probe_two_pass(uint8_t ver[5]) {
+  gpio_reset_pin(board::kEpdSclk);
+  gpio_reset_pin(board::kEpdMosi);
+  uint8_t ver1[5] = {}, ver2[5] = {}, flg1 = 0;
+  const bool pass1 = probe_pass_(ver1, &flg1, 1);
+  delay_ms(2);
+  // The vendor's reset timing (50 ms low) on the confirming pass.
+  const bool pass2 = probe_pass_(ver2, nullptr, (pass1 || ver_is_stock_id_(ver1)) ? 50 : 1);
+  const bool agree = memcmp(ver1, ver2, 5) == 0;
+  bool confirmed = pass1 && pass2 && agree;
+  const bool stock_id = !confirmed && agree && ver_is_stock_id_(ver1);
+  confirmed = confirmed || stock_id;
+  memcpy(ver, (pass1 && pass2) || stock_id ? ver2 : ver1, 5);
+
+  // Some UltraChip modules read the version as all FF but still answer the
+  // status and their MTP memory: a programmed MTP starts with A5, a blank one
+  // reads back the same twice (a floating line can't).
+  if (!confirmed && flg_driven_(flg1) && agree && ver_is_floating_(ver1) && ver1[0] == 0xFF) {
+    uint8_t mtp1[49] = {}, mtp2[49] = {};
+    command_read_(0xA2, mtp1, sizeof(mtp1));  // one dummy byte, then MTP
+    bool uniform = true;
+    for (size_t i = 2; i < sizeof(mtp1); ++i)
+      uniform = uniform && mtp1[i] == mtp1[1];
+    if (mtp1[1] == 0xA5) {
+      confirmed = true;
+    } else if (!uniform) {
+      command_read_(0xA2, mtp2, sizeof(mtp2));
+      confirmed = memcmp(mtp1 + 1, mtp2 + 1, sizeof(mtp1) - 1) == 0;
+    }
+  }
+
+  // Leave the pins released.
+  gpio_set_direction(board::kEpdSclk, GPIO_MODE_INPUT);
+  gpio_set_direction(board::kEpdMosi, GPIO_MODE_INPUT);
+  gpio_set_direction(board::kEpdCs, GPIO_MODE_INPUT);
+  gpio_set_pull_mode(board::kEpdCs, GPIO_PULLUP_ONLY);
+  gpio_set_direction(board::kEpdDc, GPIO_MODE_INPUT);
+  gpio_set_direction(board::kEpdRst, GPIO_MODE_INPUT);
+  return confirmed;
+}
+
 inline Controller detect_controller() {
+  if constexpr (board::kPanelProbeTwoPass) {
+    uint8_t ver[5] = {};
+    const bool uc = probe_two_pass(ver);
+    const Controller c = !uc ? Controller::SSD1677 : id_is_uc8279(ver[2]) ? Controller::UC8279 : Controller::UC8179;
+    ESP_LOGI("epd_s3", "panel probe %02X %02X %02X %02X %02X -> %s", ver[0], ver[1], ver[2], ver[3], ver[4],
+             controller_name(c));
+    return c;
+  }
   uint8_t ver[3] = {};
   const uint8_t id = read_panel_id(ver);
   Controller c;
   const char* why;
-  if (id == 0x01 || id == 0x40) {
+  if (id_is_uc8179(id)) {
     c = Controller::UC8179;
     why = "panel ID";
-  } else if (id == 0x02 || id == 0x03 || id == 0x41 || id == 0x42 || id == 0x67 || id == 0x68 || id == 0x69) {
+  } else if (id_is_uc8279(id)) {
     c = Controller::UC8279;
     why = "panel ID";
   } else {
@@ -153,7 +302,7 @@ inline Controller detect_controller() {
       why = "factory setting";
     }
   }
-  ESP_LOGI("epd_x4c", "panel probe %02X %02X %02X -> %s (%s)", ver[0], ver[1], ver[2], controller_name(c), why);
+  ESP_LOGI("epd_s3", "panel probe %02X %02X %02X -> %s (%s)", ver[0], ver[1], ver[2], controller_name(c), why);
   return c;
 }
 
@@ -169,7 +318,7 @@ class UcPanel800 : public microreader::IDisplay {
   static constexpr uint16_t kHeight = microreader::DisplayFrame::kPhysicalHeight;  // 480
   static constexpr uint16_t kStride = microreader::DisplayFrame::kStride;          // 100
   static constexpr uint16_t kGates = 600;
-  static_assert(kWidth == 800 && kHeight == 480, "the X4 Classic uses the X4's frame geometry");
+  static_assert(kWidth == 800 && kHeight == 480, "the X4 Classic and X4 Pro use the X4's frame geometry");
 
   void begin(Controller c) {
     is8179_ = (c == Controller::UC8179);
@@ -250,7 +399,7 @@ class UcPanel800 : public microreader::IDisplay {
   }
 
  private:
-  static constexpr const char* kTag = "epd_x4c";
+  static constexpr const char* kTag = "epd_s3";
   enum class Mode : uint8_t { Full, Scrub, Fast };
 
   spi_device_handle_t spi_ = nullptr;
@@ -330,11 +479,11 @@ class UcPanel800 : public microreader::IDisplay {
 
   // BUSY is LOW while the controller works and HIGH when idle.
   void wait_idle_(const char* what) {
-    const uint32_t start = x4c::millis();
+    const uint32_t start = xteink_s3::millis();
     delay_ms(1);
     while (gpio_get_level(board::kEpdBusy) == 0) {
       delay_ms(1);
-      if (x4c::millis() - start > 30000) {
+      if (xteink_s3::millis() - start > 30000) {
         ESP_LOGE(kTag, "BUSY stuck: %s", what);
         old_plane_valid_ = false;
         need_full_clear_ = true;
@@ -366,7 +515,8 @@ class UcPanel800 : public microreader::IDisplay {
       command_data_(0x61, {0x03, 0x20, 0x02, 0x58});
       command_data_(0x65, {0x00, 0x00, 0x00, 0x00});
       command_data_(0x03, {0x20});
-      // (The X4 Pro also programs the PLL here; the X4 Classic's stock firmware doesn't.)
+      if (board::kUc8279Pll)  // the X4 Pro sets the frame rate; the X4 Classic leaves it
+        command_data_(0x30, {board::kUc8279Pll});
       command_data_(0xE1, {0x02});
     }
     screen_on_ = false;
@@ -386,7 +536,7 @@ class UcPanel800 : public microreader::IDisplay {
     wake_if_needed_();
     wait_idle_("pre-refresh");
     const bool fast = mode == Mode::Fast && !need_full_clear_ && old_plane_valid_;
-    const uint32_t t0 = x4c::millis();
+    const uint32_t t0 = xteink_s3::millis();
 
     plane_(0x13, frame, false);  // NEW
     if (!fast) {
@@ -413,7 +563,7 @@ class UcPanel800 : public microreader::IDisplay {
       screen_on_ = false;
     }
     ESP_LOGI(kTag, "refresh %s took %lums", fast ? "FAST" : mode == Mode::Scrub ? "HALF" : "FULL",
-             static_cast<unsigned long>(x4c::millis() - t0));
+             static_cast<unsigned long>(xteink_s3::millis() - t0));
   }
 
   // Refresh set-up, in the stock firmware's order.
@@ -450,22 +600,22 @@ class UcPanel800 : public microreader::IDisplay {
       command_data_(0x00, {0x17, 0x4D});  // after power-on, or it doesn't stick
     command_(0x12);                       // refresh
     // Let BUSY drop before waiting for it to rise again.
-    const uint32_t t0 = x4c::millis();
-    while (gpio_get_level(board::kEpdBusy) == 1 && x4c::millis() - t0 < 50)
+    const uint32_t t0 = xteink_s3::millis();
+    while (gpio_get_level(board::kEpdBusy) == 1 && xteink_s3::millis() - t0 < 50)
       delay_ms(1);
   }
 };
 
-}  // namespace x4c
+}  // namespace xteink_s3
 
-// The X4 Classic's display, whichever controller this unit has.
+// The X4 Classic's or X4 Pro's display, whichever controller this unit has.
 class EInkDisplay final : public microreader::IDisplay {
  public:
   void begin() {
     // The deep-sleep path holds RESET HIGH; let go so the probe can pulse it.
     gpio_hold_dis(board::kEpdRst);
-    controller_ = x4c::detect_controller();
-    if (controller_ == x4c::Controller::SSD1677) {
+    controller_ = xteink_s3::detect_controller();
+    if (controller_ == xteink_s3::Controller::SSD1677) {
       ssd_.begin();
       active_ = &ssd_;
     } else {
@@ -474,17 +624,17 @@ class EInkDisplay final : public microreader::IDisplay {
     }
   }
 
-  x4c::Controller controller() const {
+  xteink_s3::Controller controller() const {
     return controller_;
   }
 
   // Serial-upload LUTs are in the SSD1677's format.
   void set_grayscale_lut(const uint8_t* lut) {
-    if (controller_ == x4c::Controller::SSD1677)
+    if (controller_ == xteink_s3::Controller::SSD1677)
       ssd_.set_grayscale_lut(lut);
   }
   void set_grayscale_revert_lut(const uint8_t* lut) {
-    if (controller_ == x4c::Controller::SSD1677)
+    if (controller_ == xteink_s3::Controller::SSD1677)
       ssd_.set_grayscale_revert_lut(lut);
   }
 
@@ -532,8 +682,8 @@ class EInkDisplay final : public microreader::IDisplay {
   }
 
  private:
-  x4c::Controller controller_ = x4c::Controller::SSD1677;
+  xteink_s3::Controller controller_ = xteink_s3::Controller::SSD1677;
   Ssd1677Display ssd_;
-  x4c::UcPanel800 uc_;
+  xteink_s3::UcPanel800 uc_;
   microreader::IDisplay* active_ = &ssd_;
 };

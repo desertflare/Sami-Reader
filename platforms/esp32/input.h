@@ -9,6 +9,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "microreader/Input.h"
+#include "touch.h"
 
 // Defined in serial_communication.h — serial command button injection.
 extern volatile uint8_t g_serial_buttons;
@@ -29,8 +30,9 @@ extern volatile uint8_t g_serial_buttons;
 //
 // GPIO 3: Power button, digital active-LOW with internal pull-up
 //
-// X4 Classic (BOARD_BUTTONS_GPIO): one active-LOW GPIO per button, with the
-// same roles (see board.h).
+// X4 Classic, X4 Pro (BOARD_BUTTONS_GPIO): one active-LOW GPIO per button,
+// with the same roles (see board.h). The X4 Pro has only the two page keys;
+// its touch panel stands in for the rest (touch.h, start_touch()).
 //
 // Buttons are sampled every 5ms by an esp_timer callback. Rising edges
 // are latched so that brief presses between frame polls are never lost.
@@ -49,8 +51,10 @@ class Esp32InputSource final : public microreader::IInputSource {
 
 #ifndef QEMU_BUILD
 #if BOARD_BUTTONS_GPIO
-    cfg.pin_bit_mask = (1ULL << board::kBtnBack) | (1ULL << board::kBtnConfirm) | (1ULL << board::kBtnLeft) |
-                       (1ULL << board::kBtnRight) | (1ULL << board::kBtnUp) | (1ULL << board::kBtnDown);
+    cfg.pin_bit_mask = 0;
+    for (gpio_num_t pin : kButtonPins)
+      if (pin != GPIO_NUM_NC)
+        cfg.pin_bit_mask |= 1ULL << pin;
     gpio_config(&cfg);
 #else
     // Initialise ADC1 in oneshot mode, 12 dB attenuation (full 0–3.3 V range)
@@ -101,9 +105,27 @@ class Esp32InputSource final : public microreader::IInputSource {
       }
       g_serial_buttons = 0;
     }
+#if BOARD_HAS_TOUCH
+    if (stroke_ready_) {
+      stroke_ready_ = false;
+      result.touched = true;
+      result.touch_x0 = stroke_[0];
+      result.touch_y0 = stroke_[1];
+      result.touch_x1 = stroke_[2];
+      result.touch_y1 = stroke_[3];
+    }
+#endif
     portEXIT_CRITICAL(&lock_);
     return result;
   }
+
+#if BOARD_HAS_TOUCH
+  // Start reading the touch panel (call once its power rail is on).
+  void start_touch() {
+    if (touch_.begin())
+      xTaskCreate(touch_task_, "touch", 4096, this, 4, nullptr);
+  }
+#endif
 
   // Remove all queued events for a single button without affecting others.
   void clear_button(microreader::Button button) {
@@ -137,6 +159,12 @@ class Esp32InputSource final : public microreader::IInputSource {
   static constexpr uint8_t kNumButtons = 7;
   static constexpr uint32_t kDebounceMs = 5;
   static constexpr uint64_t kSampleIntervalUs = 5000;  // 5 ms
+
+#if BOARD_BUTTONS_GPIO
+  // In Button order: Back, Confirm, Left, Right, Up, Down (GPIO_NUM_NC: not on this reader).
+  static constexpr gpio_num_t kButtonPins[6] = {board::kBtnBack,  board::kBtnConfirm, board::kBtnLeft,
+                                                board::kBtnRight, board::kBtnUp,      board::kBtnDown};
+#endif
 
   static constexpr int kThresh1[4] = {3470, 2655, 1470, 3};  // Button0–3
   static constexpr int kThresh2[2] = {2205, 3};              // Up, Down
@@ -214,11 +242,8 @@ class Esp32InputSource final : public microreader::IInputSource {
     uint8_t state = 0;
 
 #if BOARD_BUTTONS_GPIO
-    // Bits in Button order: Back, Confirm, Left, Right, Up, Down.
-    static constexpr gpio_num_t kPins[6] = {board::kBtnBack,  board::kBtnConfirm, board::kBtnLeft,
-                                            board::kBtnRight, board::kBtnUp,      board::kBtnDown};
     for (int i = 0; i < 6; ++i) {
-      if (gpio_get_level(kPins[i]) == 0)
+      if (kButtonPins[i] != GPIO_NUM_NC && gpio_get_level(kButtonPins[i]) == 0)
         state |= static_cast<uint8_t>(1u << i);
     }
 #else
@@ -253,4 +278,78 @@ class Esp32InputSource final : public microreader::IInputSource {
 
     return state;
   }
+
+#if BOARD_HAS_TOUCH
+  // ---- Touch panel (polled every 20 ms from its own task) ----
+  touch::Panel touch_;
+  bool t_down_ = false;        // a finger is on the screen
+  bool t_home_ = false;        // the Home key is held
+  int16_t t_[4] = {};          // this touch: x0, y0 (down), x1, y1 (latest)
+  uint32_t t_last_ms_ = 0;     // last report with the finger down
+  bool stroke_ready_ = false;  // a finished touch waits for poll_buttons()
+  int16_t stroke_[4] = {};
+
+  static void touch_task_(void* arg) {
+    auto* self = static_cast<Esp32InputSource*>(arg);
+    for (;;) {
+      self->touch_poll_();
+      vTaskDelay(pdMS_TO_TICKS(20));
+    }
+  }
+
+  void push_press_(uint8_t btn_idx) {
+    const uint8_t next_tail = static_cast<uint8_t>((pq_tail_ + 1) % kQueueSize);
+    if (next_tail != pq_head_) {
+      press_queue_[pq_tail_] = btn_idx;
+      pq_tail_ = next_tail;
+    }
+  }
+
+  void touch_poll_() {
+    const uint32_t now = static_cast<uint32_t>(esp_timer_get_time() / 1000);
+    touch::Sample s;
+    if (!touch_.read(s)) {
+      // A finger that stopped being reported a while ago has lifted.
+      if (t_down_ && now - t_last_ms_ > 400)
+        finish_touch_();
+      return;
+    }
+    if (s.home && !t_home_) {  // Home key: ◀
+      portENTER_CRITICAL(&lock_);
+      push_press_(static_cast<uint8_t>(microreader::Button::Button0));
+      portEXIT_CRITICAL(&lock_);
+    }
+    t_home_ = s.home;
+    if (s.down) {
+      if (!t_down_) {
+        t_down_ = true;
+        t_[0] = t_[2] = s.x;
+        t_[1] = t_[3] = s.y;
+      } else {
+        t_[2] = s.x;
+        t_[3] = s.y;
+      }
+      t_last_ms_ = now;
+    } else if (t_down_) {
+      finish_touch_();
+    }
+  }
+
+  // The finger lifted: a tap on the hint band is that button; anything else
+  // goes to the screen.
+  void finish_touch_() {
+    t_down_ = false;
+    const bool tap = abs(t_[2] - t_[0]) < 40 && abs(t_[3] - t_[1]) < 40;
+    const int hint = tap ? microreader::DrawBuffer::hint_button_at(t_[0], t_[1]) : -1;
+    portENTER_CRITICAL(&lock_);
+    if (hint >= 0) {
+      push_press_(static_cast<uint8_t>(hint));
+    } else {
+      for (int i = 0; i < 4; ++i)
+        stroke_[i] = t_[i];
+      stroke_ready_ = true;
+    }
+    portEXIT_CRITICAL(&lock_);
+  }
+#endif
 };

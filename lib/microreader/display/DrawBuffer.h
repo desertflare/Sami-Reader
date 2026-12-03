@@ -6,6 +6,7 @@
 #include <cstring>
 #include <utility>
 
+#include "../Input.h"
 #include "../content/BitmapFont.h"
 #include "../content/TextLayout.h"
 #include "ui_font_small.h"
@@ -25,8 +26,8 @@ enum class RefreshMode { Full, Half };
 enum class GrayPlane { BW, LSB, MSB };
 
 // Physical screen constants and bit-packed pixel helpers (used internally by DrawBuffer).
-// The X3 build defines MICROREADER_X3; the X4 and X4 Classic share the X4's
-// 800x480 geometry.
+// The X3 build defines MICROREADER_X3; the X4, X4 Classic and X4 Pro share
+// the X4's 800x480 geometry.
 struct DisplayFrame {
 #ifdef MICROREADER_X3
   // Xteink X3: 792x528 panel (UC8253/UC8279 controller), every column visible.
@@ -186,6 +187,46 @@ class DrawBuffer {
     return rotation_;
   }
 
+  // Touch-screen readers: the button a tap at panel pixel (px, py) stands
+  // for when it lands on the bottom edge where the ◀ ▶ ▼ ▲ hints are drawn
+  // (ListMenuScreen::draw_nav_hints_ puts them where the X4's four front
+  // buttons are); -1 elsewhere. The band is the same panel edge in portrait
+  // and landscape.
+  static int hint_button_at(int px, int py) {
+    constexpr int kBand = 96;  // depth of the band, in pixels
+    if (px < DisplayFrame::kPanelOffsetX + DisplayFrame::kPhysicalWidth - kBand)
+      return -1;
+    const int across = DisplayFrame::kPhysicalHeight - 1 - py;  // portrait x
+    const int pair0 = DisplayFrame::kPhysicalHeight * 163 / 550;
+    const int pair1 = DisplayFrame::kPhysicalHeight - pair0;
+    if (across < pair0)
+      return 0;  // ◀
+    if (across < (pair0 + pair1) / 2)
+      return 1;  // ▶
+    if (across < pair1)
+      return 2;  // ▼ (▲ with Settings → Menu Nav inverted)
+    return 3;    // ▲
+  }
+
+  // Touch-screen readers: what the finished touch in `b` was, in this
+  // screen's logical coordinates. (x, y) is where it started.
+  enum class TouchGesture : uint8_t { None, Tap, SwipeLeft, SwipeRight, SwipeUp, SwipeDown };
+  TouchGesture touch_gesture(const ButtonState& b, int& x, int& y) const {
+    if (!b.touched)
+      return TouchGesture::None;
+    int x1 = 0, y1 = 0;
+    panel_to_logical_(b.touch_x0, b.touch_y0, x, y);
+    panel_to_logical_(b.touch_x1, b.touch_y1, x1, y1);
+    const int dx = x1 - x, dy = y1 - y;
+    const int adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+    constexpr int kSwipeMin = 60;  // shorter moves count as taps
+    if (adx < kSwipeMin && ady < kSwipeMin)
+      return TouchGesture::Tap;
+    if (adx >= ady)
+      return dx < 0 ? TouchGesture::SwipeLeft : TouchGesture::SwipeRight;
+    return dy < 0 ? TouchGesture::SwipeUp : TouchGesture::SwipeDown;
+  }
+
   // -- Draw helpers (logical coordinates)
   // ----------------------------------------
 
@@ -271,6 +312,18 @@ class DrawBuffer {
           set_pixel_physical(static_cast<uint16_t>(x + col), destY, src_bit != 0);
         }
       }
+    }
+  }
+
+  // Panel pixel (frame-buffer column, row) -> logical pixel, the inverse of
+  // set_pixel()'s mapping.
+  void panel_to_logical_(int px, int py, int& lx, int& ly) const {
+    if (rotation_ == Rotation::Deg0) {
+      lx = px - DisplayFrame::kPanelOffsetX;
+      ly = py;
+    } else {
+      lx = DisplayFrame::kPhysicalHeight - 1 - py;
+      ly = px - DisplayFrame::kPanelOffsetX;
     }
   }
 

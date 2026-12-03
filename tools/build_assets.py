@@ -49,9 +49,9 @@ X3_ASSETS = [
     ("sleep_2.mgr", "resources/sleep/x3/sleep_2.mgr"),
 ]
 
-# The X4 Classic has the X4's 800x480 panel but, like the X3, only a small
-# "spiffs" partition (80 KB): it carries the X3's ready-to-use black & white
-# fonts and the X4's sleep images.
+# The X4 Classic and X4 Pro have the X4's 800x480 panel but, like the X3,
+# only a small "spiffs" partition (80 KB): they carry the X3's ready-to-use
+# black & white fonts and the X4's sleep images.
 X4C_ASSETS = X3_ASSETS[:4] + DEFAULT_ASSETS[4:]
 
 

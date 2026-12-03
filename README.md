@@ -1,6 +1,6 @@
 # Sami
 
-**Free, open-source firmware for the Xteink X4 and Xteink X3 e-readers (and, experimentally, the X4 Classic), built on [Microreader](https://github.com/CidVonHighwind/microreader)** — so it's super fast — with a cover home page of your last nine books, reading statistics and a daily goal, sleep screens that change every night, four built-in reading fonts and Wi-Fi book transfer from any phone or computer.
+**Free, open-source firmware for the Xteink X4 and Xteink X3 e-readers (and, experimentally, the X4 Classic and X4 Pro), built on [Microreader](https://github.com/CidVonHighwind/microreader)** — so it's super fast — with a cover home page of your last nine books, reading statistics and a daily goal, sleep screens that change every night, four built-in reading fonts and Wi-Fi book transfer from any phone or computer.
 
 ![Sami on the Xteink X4: cover home page with nine books, Reading Stats, book-cover sleep screen and a page in Literata](images/sami/hero.png)
 
@@ -11,13 +11,15 @@
   &nbsp;·&nbsp;
   <a href="../../releases/latest/download/sami-firmware-x4c.bin"><b>⬇ X4 Classic (experimental)</b></a>
   &nbsp;·&nbsp;
+  <a href="../../releases/latest/download/sami-firmware-x4pro.bin"><b>⬇ X4 Pro (experimental)</b></a>
+  &nbsp;·&nbsp;
   <a href="../../releases">All releases</a>
   &nbsp;·&nbsp;
   <a href="#installing">How to install</a>
 </p>
 
 > [!NOTE]
-> **New in Build 12:** an experimental version for the **Xteink X4 Classic** — not yet tried on a real one, so testers are very welcome. Nothing changes on the X4 or X3. (Build 11 brought the nine-book home page and a font fix for the X4.)
+> **New in Build 13:** an experimental version for the **Xteink X4 Pro**, with touch — not yet tried on a real one, so testers are very welcome. The X4 Classic version (Build 12) now turns forward with its right-hand button. Nothing changes on the X4 or X3.
 
 ---
 
@@ -29,20 +31,23 @@ What Sami adds is everything around the reading: a home page that opens on the b
 
 It's a personal project, made for daily reading on a pocket-sized device. Every change is built automatically and published on the [Releases](../../releases) page, so installing or updating is a download and a few clicks in the browser.
 
-## Available for X4, X3 and X4 Classic
+## Available for X4, X3, X4 Classic and X4 Pro
 
 | Device | Firmware file | Status |
 |---|---|---|
 | **Xteink X4** | [`sami-firmware.bin`](../../releases/latest/download/sami-firmware.bin) | Main device, used daily |
 | **Xteink X3** | [`sami-firmware-x3.bin`](../../releases/latest/download/sami-firmware-x3.bin) | **Experimental** — runs on a real X3 (screen, buttons and reading confirmed), still collecting feedback |
 | **Xteink X4 Classic** (X4 V2) | [`sami-firmware-x4c.bin`](../../releases/latest/download/sami-firmware-x4c.bin) | **Experimental, untested** — builds, but hasn't run on a real X4 Classic yet. Testers welcome |
+| **Xteink X4 Pro** | [`sami-firmware-x4pro.bin`](../../releases/latest/download/sami-firmware-x4pro.bin) | **Experimental, untested** — builds, but hasn't run on a real X4 Pro yet. Testers welcome |
 
 All versions are built from the same code and have the same features. The X3 build drives the X3's 792×528 screen (either of its two display controllers, detected at start-up), its battery gauge and SD card power switch, and stores all four fonts ready to use inside the firmware.
 
 The X4 Classic has the X4's screen size but a different chip (ESP32-S3) and different wiring. Its build finds out at start-up which of the three display controllers the unit has (SSD1677, UC8179 or UC8279), reads the SD card over the S3's own SD interface, the battery from its fuel gauge, and its buttons directly, and stores the fonts inside the firmware like the X3. Text is black & white (no smoothed text yet), and on units with a UC8179 or UC8279 display, sleep pictures are black & white too. Each reader's pins and hardware choices are listed in [`platforms/esp32/board.h`](platforms/esp32/board.h).
 
+The X4 Pro is an X4 Classic with a touchscreen and a front light, and only two page buttons. Touch stands in for the rest: tap a cover, a list row or a setting to open or change it; on a book page, tap the left or right side to turn the page and the middle for the book menu; swipe left or right to turn pages, up or down to move through a list, and right to go back. The bottom edge of the screen, where ◀ ▶ ▼ ▲ are shown, works as those four buttons, and the touch Home key is ◀. The front light stays off for now.
+
 > [!IMPORTANT]
-> The files are **not interchangeable**. The X4 file on an X3 (or the other way round) gives a scrambled screen, and the X4 and X3 files don't run on an X4 Classic at all. If that happens, just flash the right file — see [Installing](#installing).
+> The files are **not interchangeable**. The X4 file on an X3 (or the other way round) gives a scrambled screen, and the X4 and X3 files don't run on an X4 Classic or X4 Pro at all. If that happens, just flash the right file — see [Installing](#installing).
 
 ## Features
 
@@ -167,9 +172,9 @@ While reading, press **▶** for the book menu and turn on **Chapter Bar**. An o
 
 You need the reader charged above ~30%, a **USB-C data cable**, and a computer with **Chrome** or **Edge** (Safari and Firefox can't talk to the reader).
 
-1. **Download** the file for your device: [X4](../../releases/latest/download/sami-firmware.bin), [X3](../../releases/latest/download/sami-firmware-x3.bin) or [X4 Classic](../../releases/latest/download/sami-firmware-x4c.bin) (experimental).
-2. Turn the reader on and plug it straight into the computer (the X4 Classic through its magnetic charging adapter). Close any other page that's connected to it.
-3. Open the **[CrossPoint web flasher](https://crosspointreader.com/#flash-tools)** and choose your model (**Xteink X4**, **Xteink X3** or **Xteink X4 Classic**).
+1. **Download** the file for your device: [X4](../../releases/latest/download/sami-firmware.bin), [X3](../../releases/latest/download/sami-firmware-x3.bin), [X4 Classic](../../releases/latest/download/sami-firmware-x4c.bin) or [X4 Pro](../../releases/latest/download/sami-firmware-x4pro.bin) (both experimental).
+2. Turn the reader on and plug it straight into the computer (the X4 Classic and X4 Pro through their magnetic charging adapter). Close any other page that's connected to it.
+3. Open the **[CrossPoint web flasher](https://crosspointreader.com/#flash-tools)** and choose your model (**Xteink X4**, **Xteink X3**, **Xteink X4 Classic** or **Xteink X4 Pro**).
 4. Choose **Custom .bin**, pick the file you downloaded, click **Flash**, select the reader in the pop-up and **Connect**.
 5. Wait until it's done, then restart the reader if it doesn't restart by itself: unplug, press the small **reset** button, then hold **power** for 3–5 seconds. The home page now says **Sami**.
 6. First time only: set the date — on the home page press **◀** for Settings and select **Date**.
@@ -178,7 +183,7 @@ Your books, reading positions and settings live on the SD card and are kept.
 
 **Updating:** download the latest file and repeat steps 2–5. Your stats, finished shelf, Wi-Fi networks and settings stay.
 
-**Going back (X4):** the flasher installs Sami next to your previous firmware. **Settings → Switch to app0 / app1** (at the very bottom) restarts into the other one. On the X3 and X4 Classic, flash the old firmware again with the web flasher.
+**Going back (X4):** the flasher installs Sami next to your previous firmware. **Settings → Switch to app0 / app1** (at the very bottom) restarts into the other one. On the X3, X4 Classic and X4 Pro, flash the old firmware again with the web flasher.
 
 **Which version do I have?** It's under the title in Settings, e.g. *Build 11 (2.0-dev…)*.
 
@@ -242,8 +247,8 @@ Page-turn and menu directions can be flipped in **Settings → Side Paging / Bot
 
 Every push to this repository runs [`.github/workflows/build-firmware.yml`](.github/workflows/build-firmware.yml), which:
 
-1. builds the three firmware files (`esp32c3` for the X4, `esp32c3-x3` for the X3, `esp32s3-x4c` for the X4 Classic) with exFAT support,
-2. checks each file is a valid app image, that the X4 and X3 files differ, that the X4 Classic file is for the ESP32-S3, and that each fits its device's firmware slot (X4: 6.25 MB, X3: 7.4 MB, X4 Classic: 7.9 MB),
+1. builds the four firmware files (`esp32c3` for the X4, `esp32c3-x3` for the X3, `esp32s3-x4c` for the X4 Classic, `esp32s3-x4pro` for the X4 Pro) with exFAT support,
+2. checks each file is a valid app image, that the files for different readers differ, that the X4 Classic and X4 Pro files are for the ESP32-S3, and that each fits its device's firmware slot (X4: 6.25 MB, X3: 7.4 MB, X4 Classic and X4 Pro: 7.9 MB),
 3. checks the X4's reader fonts still fit next to the firmware in the chip's 8 MB flash window ([`tools/check_font_space.py`](tools/check_font_space.py)) and prints how many text sizes of each font load at once,
 4. publishes them as a release — for pushes to `main` only; other branches keep their files with the run, under *Artifacts*.
 
@@ -263,6 +268,7 @@ Releases are named from the first line of [`release.txt`](release.txt) — `Buil
 pio run -e esp32c3            # Xteink X4  → .pio/build/esp32c3/firmware.bin
 pio run -e esp32c3-x3         # Xteink X3  → .pio/build/esp32c3-x3/firmware.bin
 pio run -e esp32s3-x4c        # Xteink X4 Classic → .pio/build/esp32s3-x4c/firmware.bin
+pio run -e esp32s3-x4pro      # Xteink X4 Pro → .pio/build/esp32s3-x4pro/firmware.bin
 pio run -e esp32c3 -t upload  # build and flash over USB
 pio device monitor -b 115200  # serial log
 ```

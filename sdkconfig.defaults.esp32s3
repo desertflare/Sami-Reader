@@ -1,7 +1,7 @@
-# Extra settings for ESP32-S3 builds (the Xteink X4 Classic). ESP-IDF reads
+# Extra settings for ESP32-S3 builds (the Xteink X4 Classic and X4 Pro). ESP-IDF reads
 # this file on top of sdkconfig.defaults whenever the target is esp32s3.
 
-# The X4 Classic's flash: 16 MB, dual I/O (as CrossPoint builds for it).
+# Their flash: 16 MB, dual I/O (as CrossPoint builds for them).
 CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
 CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
 

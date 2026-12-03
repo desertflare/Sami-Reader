@@ -316,6 +316,7 @@ void ListMenuScreen::draw_list_(DrawBuffer& buf, int W, int H, int header_h, int
   char trunc_buf[260];
 
   int y = items_y;
+  drawn_row_count_ = 0;
   for (int i = scroll_offset_; i < end; ++i) {
     // Separator row
     if (is_separator(i)) {
@@ -330,7 +331,9 @@ void ListMenuScreen::draw_list_(DrawBuffer& buf, int W, int H, int header_h, int
       continue;
     }
 
-    // Regular item
+    // Regular item (and the band a tap on it lands in)
+    if (drawn_row_count_ < kMaxDrawnRows)
+      drawn_rows_[drawn_row_count_++] = {i, y - kItemSpacing / 2, y + line_h - kItemSpacing / 2};
     const std::string_view label_str = get_item_label(i);
     const char* label = label_str.data();
     size_t len = label_str.size();
@@ -451,7 +454,8 @@ void ListMenuScreen::draw_nav_hints_(DrawBuffer& buf, const BitmapFont& font, bo
   }
 }
 
-void ListMenuScreen::update(const ButtonState& buttons, DrawBuffer& buf, IRuntime& runtime) {
+void ListMenuScreen::update(const ButtonState& input, DrawBuffer& buf, IRuntime& runtime) {
+  ButtonState buttons = input;
   buf_ = &buf;
   const int n = count();
 
@@ -484,6 +488,36 @@ void ListMenuScreen::update(const ButtonState& buttons, DrawBuffer& buf, IRuntim
   Button logical_down_front = inv_menu ? Button::Button3 : Button::Button2;
   Button logical_up_side = Button::Up;
   Button logical_down_side = Button::Down;
+
+  // Touch-screen readers: tap a row to choose it (as ▶ does on the selected
+  // row); swipe up or down to move through the list a screenful at a time;
+  // swipe right to go back (as ◀ does).
+  {
+    int tx = 0, ty = 0;
+    const auto gesture = buf.touch_gesture(buttons, tx, ty);
+    switch (gesture) {
+      case DrawBuffer::TouchGesture::Tap: {
+        const int row = row_at(ty);
+        if (row >= 0 && row < n) {
+          selected_ = row;
+          buttons.add_press(Button::Button1);
+        }
+        break;
+      }
+      case DrawBuffer::TouchGesture::SwipeUp:
+      case DrawBuffer::TouchGesture::SwipeDown: {
+        const int steps = std::clamp(drawn_row_count_ - 1, 1, 12);
+        for (int i = 0; i < steps; ++i)
+          buttons.add_press(gesture == DrawBuffer::TouchGesture::SwipeUp ? logical_down_front : logical_up_front);
+        break;
+      }
+      case DrawBuffer::TouchGesture::SwipeRight:
+        buttons.add_press(Button::Button0);
+        break;
+      default:
+        break;
+    }
+  }
 
   Button btn;
   while (buttons.next_press(btn)) {

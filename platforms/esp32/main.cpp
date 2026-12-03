@@ -6,8 +6,8 @@
 #include "driver/usb_serial_jtag.h"
 #if BOARD_DISPLAY_X3_UC
 #include "epd_x3.h"
-#elif BOARD_DISPLAY_X4C_MULTI
-#include "epd_x4c.h"
+#elif BOARD_DISPLAY_XTEINK_S3
+#include "epd_xteink_s3.h"
 #else
 #include "epd.h"
 #endif
@@ -52,15 +52,33 @@ static void verify_ota() {
 static constexpr gpio_num_t kPowerPin = board::kPowerButton;
 static constexpr uint32_t kPowerWakeupMs = 250;
 
-#if BOARD_DISPLAY_X4C_MULTI
-// X4 Classic: switch on the master peripheral/panel rail before anything else
-// touches the display or the SD card. Drive it HIGH first, then release the
-// hold that kept it HIGH through deep sleep, so it never dips.
+#if BOARD_DISPLAY_XTEINK_S3
+// Drive a pin to `level`, then release any hold that kept it through deep
+// sleep, so it never glitches.
+static void drive_releasing_hold(gpio_num_t pin, int level) {
+  gpio_set_direction(pin, GPIO_MODE_OUTPUT);
+  gpio_set_level(pin, level);
+  gpio_hold_dis(pin);
+  gpio_set_level(pin, level);
+}
+
+// Drive a pin to `level` and hold it there through deep sleep.
+static void hold_for_sleep(gpio_num_t pin, int level) {
+  gpio_hold_dis(pin);
+  gpio_set_direction(pin, GPIO_MODE_OUTPUT);
+  gpio_set_level(pin, level);
+  gpio_hold_en(pin);
+}
+
+// X4 Classic / X4 Pro: switch on the master peripheral/panel rail before
+// anything else touches the display or the SD card (and keep the X4 Pro's
+// front light off: Sami doesn't use it yet).
 static void power_rail_on() {
-  gpio_set_direction(board::kPowerRail, GPIO_MODE_OUTPUT);
-  gpio_set_level(board::kPowerRail, 1);
-  gpio_hold_dis(board::kPowerRail);
-  gpio_set_level(board::kPowerRail, 1);
+  drive_releasing_hold(board::kPowerRail, 1);
+#if BOARD_FRONTLIGHT_PWM
+  drive_releasing_hold(board::kLightCool, 0);
+  drive_releasing_hold(board::kLightWarm, 0);
+#endif
 }
 #endif
 
@@ -82,17 +100,20 @@ static void power_rail_on() {
   rtc_gpio_pulldown_dis(kPowerPin);
   rtc_gpio_pullup_en(kPowerPin);
 #endif
-#if BOARD_DISPLAY_X4C_MULTI
+#if BOARD_DISPLAY_XTEINK_S3
   // Keep the main rail and the panel's RESET line HIGH through sleep (the
-  // panel stays powered), and the SD card switched off.
-  gpio_set_level(board::kPowerRail, 1);
-  gpio_hold_en(board::kPowerRail);
-  gpio_set_direction(board::kEpdRst, GPIO_MODE_OUTPUT);
-  gpio_set_level(board::kEpdRst, 1);
-  gpio_hold_en(board::kEpdRst);
-  gpio_set_direction(board::kSdPower, GPIO_MODE_OUTPUT);
-  gpio_set_level(board::kSdPower, !board::kSdPowerOnLevel);
-  gpio_hold_en(board::kSdPower);
+  // panel stays powered), and the SD card (and the X4 Pro's touch panel and
+  // front light) switched off.
+  hold_for_sleep(board::kPowerRail, 1);
+  hold_for_sleep(board::kEpdRst, 1);
+  hold_for_sleep(board::kSdPower, !board::kSdPowerOnLevel);
+#if BOARD_TOUCH_GT911
+  hold_for_sleep(board::kTouchPower, !board::kTouchPowerOnLevel);
+#endif
+#if BOARD_FRONTLIGHT_PWM
+  hold_for_sleep(board::kLightCool, 0);
+  hold_for_sleep(board::kLightWarm, 0);
+#endif
   esp_sleep_config_gpio_isolate();
   gpio_deep_sleep_hold_en();
 #endif
@@ -149,7 +170,7 @@ static void verify_wakeup_press() {
 }
 
 extern "C" void app_main(void) {
-#if BOARD_DISPLAY_X4C_MULTI && !defined(QEMU_BUILD)
+#if BOARD_DISPLAY_XTEINK_S3 && !defined(QEMU_BUILD)
   power_rail_on();
 #endif
   verify_ota();
@@ -211,6 +232,11 @@ extern "C" void app_main(void) {
   }
 
   serial_start();
+
+#if BOARD_HAS_TOUCH && !defined(QEMU_BUILD)
+  // The touch panel stands in for the missing front buttons.
+  input.start_touch();
+#endif
 
   ESP_LOGI("mem", "after serial_start: free=%lu largest=%lu", (unsigned long)esp_get_free_heap_size(),
            (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));

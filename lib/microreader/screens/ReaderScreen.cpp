@@ -487,7 +487,8 @@ void ReaderScreen::stop() {
   buf_ = nullptr;
 }
 
-void ReaderScreen::update(const ButtonState& buttons, DrawBuffer& buf, IRuntime& /*runtime*/) {
+void ReaderScreen::update(const ButtonState& input, DrawBuffer& buf, IRuntime& /*runtime*/) {
+  ButtonState buttons = input;
   if (!open_ok_) {
     // Auto-pop if the book was never found (no display was touched).
     // Otherwise wait for back button so user can see the error message.
@@ -520,6 +521,31 @@ void ReaderScreen::update(const ButtonState& buttons, DrawBuffer& buf, IRuntime&
   Button logical_prev_front = inv_bottom ? Button::Button3 : Button::Button2;
   Button logical_next_side = inv_side ? Button::Down : Button::Up;
   Button logical_prev_side = inv_side ? Button::Up : Button::Down;
+
+  // Touch-screen readers: tap the left third of the page to go back a page,
+  // the right third to go forward, the middle for the book menu (as ▶ does);
+  // swipe left or right to turn the page.
+  {
+    int tx = 0, ty = 0;
+    switch (buf.touch_gesture(buttons, tx, ty)) {
+      case DrawBuffer::TouchGesture::Tap:
+        if (tx < buf.width() / 3)
+          buttons.add_press(logical_prev_front);
+        else if (tx >= buf.width() * 2 / 3)
+          buttons.add_press(logical_next_front);
+        else
+          buttons.add_press(Button::Button1);
+        break;
+      case DrawBuffer::TouchGesture::SwipeLeft:
+        buttons.add_press(logical_next_front);
+        break;
+      case DrawBuffer::TouchGesture::SwipeRight:
+        buttons.add_press(logical_prev_front);
+        break;
+      default:
+        break;
+    }
+  }
 
   Button btn;
   while (buttons.next_press(btn)) {

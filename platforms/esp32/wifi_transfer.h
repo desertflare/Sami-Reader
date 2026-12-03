@@ -349,7 +349,7 @@ class Esp32WifiTransfer final : public microreader::IWifiTransfer {
       return true;
     if (!base_ready_) {
       esp_err_t err = nvs_flash_init();
-#if !BOARD_DISPLAY_X4C_MULTI
+#if !BOARD_DISPLAY_XTEINK_S3
       // (Not on the X4 Classic: its NVS holds the factory's record of which
       // display the unit has, which the display driver needs at every boot.)
       if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {

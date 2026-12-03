@@ -56,6 +56,10 @@ class HomeScreen final : public IScreen {
     return static_cast<int>(books_.size());
   }
 
+  // The item drawn at (x, y): 0 = Finished Books, 1..books = covers,
+  // books+1 = Library; -1 if none (touch-screen readers; public for tests).
+  int item_at(const DrawBuffer& buf, int x, int y) const;
+
   // Thumbnail cache file for a book at a given box size (exposed for tests).
   static std::string thumb_path(const char* data_dir, const std::string& book_path, int box_w, int box_h);
 

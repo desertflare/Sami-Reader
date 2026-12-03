@@ -192,6 +192,7 @@ add_executable(microreader_tests
     unit/StatsScreensTest.cpp
     unit/NewFeaturesTest.cpp
     unit/HomeScreenTest.cpp
+    unit/TouchTest.cpp
     unit/WifiNetTest.cpp
     unit/WifiScreensTest.cpp
 )

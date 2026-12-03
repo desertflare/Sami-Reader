@@ -270,7 +270,7 @@ void Application::update(const ButtonState& buttons, uint32_t dt_ms, DrawBuffer&
   buttons_ = buttons;
 
   // Inactivity / auto-sleep tracking
-  if (buttons_.current != 0 || buttons_.pressed_latch != 0) {
+  if (buttons_.current != 0 || buttons_.pressed_latch != 0 || buttons_.touched) {
     inactivity_ms_ = 0;
   } else {
     inactivity_ms_ += dt_ms;

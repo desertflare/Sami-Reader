@@ -600,6 +600,6 @@ class Ssd1677Display : public microreader::IDisplay {
   }
 };
 
-#if !BOARD_DISPLAY_X4C_MULTI
+#if !BOARD_DISPLAY_XTEINK_S3
 using EInkDisplay = Ssd1677Display;
 #endif

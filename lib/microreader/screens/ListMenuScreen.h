@@ -29,6 +29,14 @@ class ListMenuScreen : public IScreen {
   int selected_index() const {
     return selected_;
   }
+
+  // The item drawn at logical y (touch-screen readers), or -1.
+  int row_at(int y) const {
+    for (int k = 0; k < drawn_row_count_; ++k)
+      if (y >= drawn_rows_[k].top && y < drawn_rows_[k].bottom)
+        return drawn_rows_[k].index;
+    return -1;
+  }
   void set_initial_selection(int index) {
     initial_selection_ = index;
   }
@@ -145,6 +153,17 @@ class ListMenuScreen : public IScreen {
   BitmapFont ui_font_;
   BitmapFont header_font_;
   static int font_size_idx_;  // 0=Normal, 1=Large, 2=XLarge
+
+  // The rows drawn last time and their vertical bands (touch-screen readers:
+  // a tap selects the row under it).
+  struct RowSpan {
+    int index;
+    int top;
+    int bottom;
+  };
+  static constexpr int kMaxDrawnRows = 64;
+  mutable RowSpan drawn_rows_[kMaxDrawnRows] = {};
+  mutable int drawn_row_count_ = 0;
 
   void request_redraw() {
     force_redraw_ = true;

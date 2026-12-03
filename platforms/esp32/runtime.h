@@ -25,9 +25,7 @@
 //     the cell voltage it measures is turned into a percentage like the X4's.
 #define BATTERY_ADC_CHANNEL ADC_CHANNEL_0
 
-#if BOARD_BATTERY_BQ27220 || BOARD_BATTERY_CW2017
-#include "driver/i2c_master.h"
-#endif
+#include "i2c_bus.h"
 
 class Esp32Runtime final : public microreader::IRuntime {
  public:
@@ -135,26 +133,8 @@ class Esp32Runtime final : public microreader::IRuntime {
 
 #if BOARD_BATTERY_BQ27220 || BOARD_BATTERY_CW2017
   bool init_gauge_() const {
-    i2c_master_bus_config_t bus{};
-    bus.i2c_port = I2C_NUM_0;
-    bus.sda_io_num = board::kGaugeSda;
-    bus.scl_io_num = board::kGaugeScl;
-    bus.clk_source = I2C_CLK_SRC_DEFAULT;
-    bus.glitch_ignore_cnt = 7;
-    bus.flags.enable_internal_pullup = true;
-    if (i2c_new_master_bus(&bus, &gauge_bus_) != ESP_OK) {
-      gauge_bus_ = nullptr;
-      return false;
-    }
-    i2c_device_config_t dev{};
-    dev.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-    dev.device_address = board::kGaugeAddr;
-    dev.scl_speed_hz = 400000;
-    if (i2c_master_bus_add_device(gauge_bus_, &dev, &gauge_) != ESP_OK) {
-      gauge_ = nullptr;
-      return false;
-    }
-    return true;
+    gauge_ = board_i2c::add_device(board::kGaugeAddr);
+    return gauge_ != nullptr;
   }
 #endif
 
@@ -222,7 +202,6 @@ class Esp32Runtime final : public microreader::IRuntime {
 
  private:
 #if BOARD_BATTERY_BQ27220 || BOARD_BATTERY_CW2017
-  mutable i2c_master_bus_handle_t gauge_bus_ = nullptr;
   mutable i2c_master_dev_handle_t gauge_ = nullptr;
   mutable uint32_t last_gauge_poll_ms_ = 0;
 #endif

@@ -326,6 +326,22 @@ HomeScreen::Layout HomeScreen::layout_(const DrawBuffer& buf) const {
   return L;
 }
 
+int HomeScreen::item_at(const DrawBuffer& buf, int x, int y) const {
+  const Layout L = layout_(buf);
+  const int line = ListMenuScreen::shared_menu_font().y_advance();
+  const int pad = kSelFrame + kSelGap + 4;  // a little slack around each target
+  if (y >= L.finished_y - pad && y < L.finished_y + line + pad)
+    return 0;
+  for (int i = 0; i < static_cast<int>(books_.size()) && i < kMaxBooks; ++i) {
+    if (x >= L.slot_x[i] - pad && x < L.slot_x[i] + L.cover_w + pad && y >= L.slot_y[i] - pad &&
+        y < L.percent_y[i] + line + pad)
+      return 1 + i;
+  }
+  if (y >= L.library_y - pad && y < L.library_y + line + pad)
+    return library_index_();
+  return -1;
+}
+
 // ---------------------------------------------------------------------------
 // Cover thumbnails
 // ---------------------------------------------------------------------------
@@ -563,7 +579,8 @@ void HomeScreen::open_selected_() {
   app_->push_screen(ScreenId::Reader);
 }
 
-void HomeScreen::update(const ButtonState& buttons, DrawBuffer& buf, IRuntime& runtime) {
+void HomeScreen::update(const ButtonState& input, DrawBuffer& buf, IRuntime& runtime) {
+  ButtonState buttons = input;
   // Books added/removed/renamed while this page is up (serial transfer).
   if (!needs_scan_ && cached_generation_ != BookIndex::instance().generation() &&
       !BookIndex::instance().entries().empty()) {
@@ -598,6 +615,22 @@ void HomeScreen::update(const ButtonState& buttons, DrawBuffer& buf, IRuntime& r
   const bool inv_menu = app_ && app_->invert_menu_buttons();
   const Button up_front = inv_menu ? Button::Button2 : Button::Button3;
   const Button down_front = inv_menu ? Button::Button3 : Button::Button2;
+
+  // Touch-screen readers: tap Finished Books, a cover or Library to open it;
+  // swipe right for Settings (as ◀ does).
+  {
+    int tx = 0, ty = 0;
+    const auto gesture = buf.touch_gesture(buttons, tx, ty);
+    if (gesture == DrawBuffer::TouchGesture::Tap) {
+      const int hit = item_at(buf, tx, ty);
+      if (hit >= 0) {
+        selected_ = hit;
+        buttons.add_press(Button::Button1);
+      }
+    } else if (gesture == DrawBuffer::TouchGesture::SwipeRight) {
+      buttons.add_press(Button::Button0);
+    }
+  }
 
   bool moved = false;
   Button btn;
