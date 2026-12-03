@@ -1,4 +1,4 @@
-Build 11 - font fix and 9 recent books
-- Fixed: on the X4, books could show in a blocky font with huge gaps between words (since Build 10). The firmware had grown too big for the reader to load a whole font next to it; it now loads the text sizes it needs one at a time, so Bookerly, Alegreya, Literata and Atkinson Hyperlegible all work again. If a font ever can't load, the text is now drawn plainly instead of with gaps.
-- The cover home page shows your 9 most recent books (three rows of three) instead of 3.
-- GitHub's build now checks that the fonts fit next to the X4 firmware, so this can't slip out again.
+Build 12 - X4 Classic (experimental)
+- New: an experimental version for the Xteink X4 Classic (X4 V2), `sami-firmware-x4c.bin`. It hasn't run on a real X4 Classic yet, so treat it as a test: back up your reader first, and please report what you see. Text is black & white for now; on units with a UC8179 or UC8279 display, sleep pictures are black & white too.
+- Under the hood: each reader's pins and hardware are now described in one place (`platforms/esp32/board.h`), which makes Sami easier to bring to new readers.
+- Nothing changes on the X4 or X3.

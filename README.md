@@ -17,7 +17,7 @@
 </p>
 
 > [!NOTE]
-> **New in Build 11:** the cover home page now shows your **9** most recent books (three rows of three), and a font bug from Build 10 is fixed — on the X4, books could show in a blocky font with big gaps between words. If you're on Build 10, please update.
+> **New in Build 12:** an experimental version for the **Xteink X4 Classic** — not yet tried on a real one, so testers are very welcome. Nothing changes on the X4 or X3. (Build 11 brought the nine-book home page and a font fix for the X4.)
 
 ---
 

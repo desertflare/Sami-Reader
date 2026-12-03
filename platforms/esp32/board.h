@@ -32,9 +32,14 @@
 
 #include "driver/gpio.h"
 #include "driver/spi_common.h"
+#include "sdkconfig.h"
 
 #if defined(MICROREADER_X3) && defined(MICROREADER_X4C)
 #error "Choose one board: MICROREADER_X3 or MICROREADER_X4C"
+#endif
+// The X4 Classic is the only ESP32-S3 board, and needs an S3 build.
+#if defined(CONFIG_IDF_TARGET_ESP32S3) != defined(MICROREADER_X4C)
+#error "MICROREADER_X4C goes with an ESP32-S3 build (pio run -e esp32s3-x4c), and only there"
 #endif
 
 #if defined(MICROREADER_X4C)
