@@ -292,11 +292,12 @@ void SettingsScreen::on_start() {
     add_item("Rebuild Book Index");
   }
 
-// Developer tools for the X4's font space and firmware slots. Not on the X3:
-// its built-in fonts don't use the font space (which may hold the original
-// firmware's data there), and booting the other firmware slot from here
-// isn't safe on its layout — the web flasher is the way to switch.
-#if defined(ESP_PLATFORM) && !defined(MICROREADER_X3)
+// Developer tools for the X4's font space and firmware slots. Not on the X3
+// or X4 Classic: their built-in fonts don't use the font space (which may hold
+// the original firmware's data there), and booting the other firmware slot
+// from here isn't safe on the X3's layout and untested on the X4 Classic's —
+// the web flasher is the way to switch.
+#if defined(ESP_PLATFORM) && !defined(MICROREADER_X3) && !defined(MICROREADER_X4C)
   if (app_ && app_->has_invalidate_font_fn()) {
     idx_invalidate_font_ = count();
     add_item("Invalidate Font");

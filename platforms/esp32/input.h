@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdlib>
 
+#include "board.h"
 #include "driver/gpio.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_timer.h"
@@ -13,6 +14,8 @@
 extern volatile uint8_t g_serial_buttons;
 
 // ---- Button hardware configuration ----
+//
+// X4 and X3 (BOARD_BUTTONS_ADC):
 //
 // ADC1 channel 1 (GPIO1): 4 buttons via resistor ladder
 //   index 0 → Button0 (Back),    threshold ≈ 3470
@@ -25,6 +28,9 @@ extern volatile uint8_t g_serial_buttons;
 //   index 1 → Down (Vol-), threshold ≈ 3
 //
 // GPIO 3: Power button, digital active-LOW with internal pull-up
+//
+// X4 Classic (BOARD_BUTTONS_GPIO): one active-LOW GPIO per button, with the
+// same roles (see board.h).
 //
 // Buttons are sampled every 5ms by an esp_timer callback. Rising edges
 // are latched so that brief presses between frame polls are never lost.
@@ -41,8 +47,13 @@ class Esp32InputSource final : public microreader::IInputSource {
     cfg.intr_type = GPIO_INTR_DISABLE;
     gpio_config(&cfg);
 
-    // Initialise ADC1 in oneshot mode, 12 dB attenuation (full 0–3.3 V range)
 #ifndef QEMU_BUILD
+#if BOARD_BUTTONS_GPIO
+    cfg.pin_bit_mask = (1ULL << board::kBtnBack) | (1ULL << board::kBtnConfirm) | (1ULL << board::kBtnLeft) |
+                       (1ULL << board::kBtnRight) | (1ULL << board::kBtnUp) | (1ULL << board::kBtnDown);
+    gpio_config(&cfg);
+#else
+    // Initialise ADC1 in oneshot mode, 12 dB attenuation (full 0–3.3 V range)
     adc_oneshot_unit_init_cfg_t unit_cfg{};
     unit_cfg.unit_id = ADC_UNIT_1;
     adc_oneshot_new_unit(&unit_cfg, &adc_handle_);
@@ -52,6 +63,7 @@ class Esp32InputSource final : public microreader::IInputSource {
     ch_cfg.bitwidth = ADC_BITWIDTH_DEFAULT;
     adc_oneshot_config_channel(adc_handle_, ADC_CHANNEL_1, &ch_cfg);  // GPIO1
     adc_oneshot_config_channel(adc_handle_, ADC_CHANNEL_2, &ch_cfg);  // GPIO2
+#endif
 
     // Start periodic timer for continuous button sampling
     esp_timer_create_args_t timer_args{};
@@ -119,7 +131,7 @@ class Esp32InputSource final : public microreader::IInputSource {
   }
 
  private:
-  static constexpr gpio_num_t kPowerPin = GPIO_NUM_3;
+  static constexpr gpio_num_t kPowerPin = board::kPowerButton;
   static constexpr int kAdcTol = 400;     // ±tolerance for threshold match
   static constexpr int kAdcNoBtn = 3800;  // ADC value when no key pressed
   static constexpr uint8_t kNumButtons = 7;
@@ -201,6 +213,15 @@ class Esp32InputSource final : public microreader::IInputSource {
   uint8_t read_raw() const {
     uint8_t state = 0;
 
+#if BOARD_BUTTONS_GPIO
+    // Bits in Button order: Back, Confirm, Left, Right, Up, Down.
+    static constexpr gpio_num_t kPins[6] = {board::kBtnBack,  board::kBtnConfirm, board::kBtnLeft,
+                                            board::kBtnRight, board::kBtnUp,      board::kBtnDown};
+    for (int i = 0; i < 6; ++i) {
+      if (gpio_get_level(kPins[i]) == 0)
+        state |= static_cast<uint8_t>(1u << i);
+    }
+#else
     // ADC1_CH1 (GPIO1) → Button0..Button3 (bits 0–3)
     int adc1 = 0;
     adc_oneshot_read(adc_handle_, ADC_CHANNEL_1, &adc1);
@@ -224,6 +245,7 @@ class Esp32InputSource final : public microreader::IInputSource {
         }
       }
     }
+#endif
 
     // GPIO3, active LOW → Power (bit 6)
     if (gpio_get_level(kPowerPin) == 0)

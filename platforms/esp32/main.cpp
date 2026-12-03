@@ -1,12 +1,18 @@
 #include <cstdio>
 
 #include "asset_blob.h"
+#include "board.h"
 #include "driver/gpio.h"
 #include "driver/usb_serial_jtag.h"
-#ifdef MICROREADER_X3
+#if BOARD_DISPLAY_X3_UC
 #include "epd_x3.h"
+#elif BOARD_DISPLAY_X4C_MULTI
+#include "epd_x4c.h"
 #else
 #include "epd.h"
+#endif
+#if !SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
+#include "driver/rtc_io.h"
 #endif
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -43,20 +49,67 @@ static void verify_ota() {
 // A brief accidental touch goes back to sleep immediately without any display
 // activity, just like the original microreader firmware.
 // Exception: software resets (e.g. after esptool flash) boot immediately.
-static constexpr gpio_num_t kPowerPin = GPIO_NUM_3;
+static constexpr gpio_num_t kPowerPin = board::kPowerButton;
 static constexpr uint32_t kPowerWakeupMs = 250;
+
+#if BOARD_DISPLAY_X4C_MULTI
+// X4 Classic: switch on the master peripheral/panel rail before anything else
+// touches the display or the SD card. Drive it HIGH first, then release the
+// hold that kept it HIGH through deep sleep, so it never dips.
+static void power_rail_on() {
+  gpio_set_direction(board::kPowerRail, GPIO_MODE_OUTPUT);
+  gpio_set_level(board::kPowerRail, 1);
+  gpio_hold_dis(board::kPowerRail);
+  gpio_set_level(board::kPowerRail, 1);
+}
+#endif
+
+// Deep sleep until the power button is pressed (active LOW).
+[[noreturn]] static void sleep_until_power_button() {
+#if SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
+  esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL << kPowerPin, ESP_GPIO_WAKEUP_GPIO_LOW);
+#else
+  // ESP32-S3 (X4 Classic): RTC "ext1" wake-up. Wait until the button is let
+  // go, or it would wake the reader straight away.
+  gpio_set_direction(kPowerPin, GPIO_MODE_INPUT);
+  gpio_set_pull_mode(kPowerPin, GPIO_PULLUP_ONLY);
+  for (int i = 0; i < 300 && gpio_get_level(kPowerPin) == 0; ++i)
+    vTaskDelay(pdMS_TO_TICKS(10));
+  esp_sleep_enable_ext1_wakeup(1ULL << kPowerPin, ESP_EXT1_WAKEUP_ANY_LOW);
+  // The pad belongs to the RTC domain while asleep: give it a pull-up there
+  // and keep that domain powered so the pull-up holds.
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
+  rtc_gpio_pulldown_dis(kPowerPin);
+  rtc_gpio_pullup_en(kPowerPin);
+#endif
+#if BOARD_DISPLAY_X4C_MULTI
+  // Keep the main rail and the panel's RESET line HIGH through sleep (the
+  // panel stays powered), and the SD card switched off.
+  gpio_set_level(board::kPowerRail, 1);
+  gpio_hold_en(board::kPowerRail);
+  gpio_set_direction(board::kEpdRst, GPIO_MODE_OUTPUT);
+  gpio_set_level(board::kEpdRst, 1);
+  gpio_hold_en(board::kEpdRst);
+  gpio_set_direction(board::kSdPower, GPIO_MODE_OUTPUT);
+  gpio_set_level(board::kSdPower, !board::kSdPowerOnLevel);
+  gpio_hold_en(board::kSdPower);
+  esp_sleep_config_gpio_isolate();
+  gpio_deep_sleep_hold_en();
+#endif
+  esp_deep_sleep_start();
+}
 
 static void verify_wakeup_press() {
 #ifndef QEMU_BUILD
-#ifdef MICROREADER_X3
+#if BOARD_USB_SENSE_GPIO
+  // If USB is connected (GPIO20/U0RXD reads HIGH), boot immediately.
+  gpio_set_direction(board::kUsbSense, GPIO_MODE_INPUT);
+  if (gpio_get_level(board::kUsbSense) == 1)
+    return;
+#else
   // The X3 uses GPIO20 for the battery gauge's I2C bus, so USB can't be
   // sensed there; the native USB serial/JTAG knows whether a host is attached.
   if (usb_serial_jtag_is_connected())
-    return;
-#else
-  // If USB is connected (GPIO20/U0RXD reads HIGH), boot immediately.
-  gpio_set_direction(GPIO_NUM_20, GPIO_MODE_INPUT);
-  if (gpio_get_level(GPIO_NUM_20) == 1)
     return;
 #endif
 
@@ -91,12 +144,14 @@ static void verify_wakeup_press() {
 
   // Short press — go back to sleep; wake again on power button press.
   ESP_LOGI("pwr", "Short press on wakeup (held %lu ms) — returning to sleep", (unsigned long)held_ms);
-  esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL << kPowerPin, ESP_GPIO_WAKEUP_GPIO_LOW);
-  esp_deep_sleep_start();
+  sleep_until_power_button();
 #endif
 }
 
 extern "C" void app_main(void) {
+#if BOARD_DISPLAY_X4C_MULTI && !defined(QEMU_BUILD)
+  power_rail_on();
+#endif
   verify_ota();
   verify_wakeup_press();
 
@@ -348,14 +403,13 @@ extern "C" void app_main(void) {
   MR_LOGI("app", "Shutting down, entering deep sleep...");
 
 #ifndef QEMU_BUILD
-#ifdef MICROREADER_X3
-  // Keep the SD power switch (GPIO 13) in its current state through deep
-  // sleep; letting it float can cut power on the X3.
-  gpio_hold_en(GPIO_NUM_13);
+#if BOARD_SD_POWER_SWITCH && BOARD_SD_SPI
+  // Keep the SD power switch in its current state through deep sleep;
+  // letting it float can cut power on the X3.
+  gpio_hold_en(board::kSdPower);
   gpio_deep_sleep_hold_en();
 #endif
   // Enter deep sleep; wake on power button press (active LOW, GPIO 3).
-  esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL << kPowerPin, ESP_GPIO_WAKEUP_GPIO_LOW);
-  esp_deep_sleep_start();
+  sleep_until_power_button();
 #endif  // QEMU_BUILD
 }

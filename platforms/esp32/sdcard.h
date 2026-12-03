@@ -1,11 +1,13 @@
 #pragma once
-// SD-card support for microreader2 on ESP32-C3.
-// In normal builds: SPI SD card (SPI2_HOST shares bus with the e-ink display).
-// In QEMU_BUILD:    FAT filesystem on internal flash (wear-levelling), mounted
-//                   at /sdcard so all existing paths work unchanged.
+// SD-card support for microreader2.
+// X4 / X3:       SPI SD card (SPI2_HOST shares the bus with the e-ink display).
+// X4 Classic:    1-bit SD/MMC on the ESP32-S3's own SD controller.
+// In QEMU_BUILD: FAT filesystem on internal flash (wear-levelling), mounted
+//                at /sdcard so all existing paths work unchanged.
 
 #include <cstdio>
 
+#include "board.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
 
@@ -42,9 +44,72 @@ inline bool sd_mounted() {
   return s_wl_handle != WL_INVALID_HANDLE;
 }
 
-#else  // !QEMU_BUILD
+#elif BOARD_SD_SDMMC
 // -----------------------------------------------------------------------
-// Real hardware: SPI SD card.
+// X4 Classic: 1-bit SD/MMC. The card ignores SPI mode on this board. Its
+// power switch (active LOW) is cycled before mounting, as the stock firmware
+// does: off for 80 ms, on, 120 ms to settle.
+// -----------------------------------------------------------------------
+#include "driver/gpio.h"
+#include "driver/sdmmc_host.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "sdmmc_cmd.h"
+
+static sdmmc_card_t* sd_card_ = nullptr;
+
+inline void sd_power_cycle_() {
+  constexpr int kOn = board::kSdPowerOnLevel;
+  gpio_set_direction(board::kSdPower, GPIO_MODE_OUTPUT);
+  gpio_set_level(board::kSdPower, !kOn);
+  gpio_hold_dis(board::kSdPower);  // the deep-sleep path holds it off
+  gpio_set_level(board::kSdPower, !kOn);
+  vTaskDelay(pdMS_TO_TICKS(80));
+  gpio_set_level(board::kSdPower, kOn);
+  vTaskDelay(pdMS_TO_TICKS(120));
+}
+
+inline bool sd_init() {
+  sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+  host.slot = SDMMC_HOST_SLOT_1;
+  host.max_freq_khz = SDMMC_FREQ_DEFAULT;  // 20 MHz
+
+  sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+  slot.width = 1;
+  slot.clk = board::kSdClk;
+  slot.cmd = board::kSdCmd;
+  slot.d0 = board::kSdD0;
+  slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+
+  esp_vfs_fat_mount_config_t mnt{};
+  mnt.format_if_mount_failed = false;
+  mnt.max_files = SD_MAX_FILES;
+  mnt.allocation_unit_size = 8 * 1024;
+
+  esp_err_t err = ESP_FAIL;
+  for (int attempt = 0; attempt < 2 && err != ESP_OK; ++attempt) {
+    sd_power_cycle_();
+    err = esp_vfs_fat_sdmmc_mount(SD_MOUNT, &host, &slot, &mnt, &sd_card_);
+    if (err != ESP_OK) {
+      ESP_LOGE(kSdTag, "mount attempt %d failed: %s", attempt + 1, esp_err_to_name(err));
+      sd_card_ = nullptr;
+    }
+  }
+  if (err != ESP_OK)
+    return false;
+
+  float mb = (float)sd_card_->csd.capacity * sd_card_->csd.sector_size / (1024.0f * 1024.0f);
+  ESP_LOGI(kSdTag, "SD mounted at %s (%.0f MB, SD/MMC 1-bit)", SD_MOUNT, mb);
+  return true;
+}
+
+inline bool sd_mounted() {
+  return sd_card_ != nullptr;
+}
+
+#else  // BOARD_SD_SPI
+// -----------------------------------------------------------------------
+// X4 / X3: SPI SD card.
 // -----------------------------------------------------------------------
 #include "driver/gpio.h"
 #include "driver/sdspi_host.h"
@@ -52,22 +117,19 @@ inline bool sd_mounted() {
 #include "freertos/task.h"
 #include "sdmmc_cmd.h"
 
-#define SD_CS GPIO_NUM_12
-#ifdef MICROREADER_X3
-// The X3's SD card is behind a power switch on GPIO 13 (the X4 powers it
-// directly). It must be on before the card is mounted and stay on afterwards.
-#define SD_POWER GPIO_NUM_13
-#endif
+#define SD_CS board::kSdCs
 static sdmmc_card_t* sd_card_ = nullptr;
 
 inline bool sd_init() {
-#ifdef MICROREADER_X3
-  // Drive the power switch high BEFORE releasing any hold left over from the
-  // last deep sleep, so the rail never glitches low.
-  gpio_set_direction(SD_POWER, GPIO_MODE_OUTPUT);
-  gpio_set_level(SD_POWER, 1);
-  gpio_hold_dis(SD_POWER);
-  gpio_set_level(SD_POWER, 1);
+#if BOARD_SD_POWER_SWITCH
+  // The X3's SD card is behind a power switch (the X4 powers it directly).
+  // It must be on before the card is mounted and stay on afterwards. Drive it
+  // on BEFORE releasing any hold left over from the last deep sleep, so the
+  // rail never glitches.
+  gpio_set_direction(board::kSdPower, GPIO_MODE_OUTPUT);
+  gpio_set_level(board::kSdPower, board::kSdPowerOnLevel);
+  gpio_hold_dis(board::kSdPower);
+  gpio_set_level(board::kSdPower, board::kSdPowerOnLevel);
   vTaskDelay(pdMS_TO_TICKS(10));  // let the card power up
 #endif
   // CS pin: default-high so the SD card stays deselected until we talk to it.
@@ -76,7 +138,7 @@ inline bool sd_init() {
 
   sdspi_device_config_t dev_cfg = SDSPI_DEVICE_CONFIG_DEFAULT();
   dev_cfg.gpio_cs = SD_CS;
-  dev_cfg.host_id = SPI2_HOST;
+  dev_cfg.host_id = board::kEpdSpiHost;
 
   sdspi_dev_handle_t handle{};
   esp_err_t err = sdspi_host_init_device(&dev_cfg, &handle);

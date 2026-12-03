@@ -25,7 +25,8 @@ enum class RefreshMode { Full, Half };
 enum class GrayPlane { BW, LSB, MSB };
 
 // Physical screen constants and bit-packed pixel helpers (used internally by DrawBuffer).
-// Two devices share this firmware; the X3 build defines MICROREADER_X3.
+// The X3 build defines MICROREADER_X3; the X4 and X4 Classic share the X4's
+// 800x480 geometry.
 struct DisplayFrame {
 #ifdef MICROREADER_X3
   // Xteink X3: 792x528 panel (UC8253/UC8279 controller), every column visible.

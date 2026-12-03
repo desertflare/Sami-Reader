@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "asset_blob.h"
+#include "board.h"
 #include "esp_log.h"
 #include "font_partition.h"
 #include "microreader/Application.h"
@@ -53,11 +54,12 @@ class FontManager : public microreader::FontManager {
     return ok;
   }
 
-#ifdef MICROREADER_X3
-  // X3: the built-in fonts ship uncompressed inside the firmware and are read
-  // straight from flash. The X3's partition table usually has only a 1 MB
-  // "spiffs" partition, too small to unpack them into like the X4 does; that
-  // partition is used only for fonts copied from the SD card, when they fit.
+#if BOARD_BUILTIN_FONTS
+  // X3 and X4 Classic: the built-in fonts ship uncompressed inside the
+  // firmware and are read straight from flash. Their partition tables have
+  // only a small "spiffs" partition (X3: 1 MB, X4 Classic: 80 KB), too small
+  // to unpack them into like the X4 does; that partition is used only for
+  // fonts copied from the SD card, when they fit.
   static const char* builtin_asset_x3_(const std::string& font_name) {
     if (font_name == "Alegreya")
       return "alegreya.fnt";
@@ -273,7 +275,7 @@ class FontManager : public microreader::FontManager {
     }
   }
 
-#endif  // MICROREADER_X3
+#endif  // BOARD_BUILTIN_FONTS
 
   // Call in the main loop when g_font_uploaded is true (serial upload).
   void on_serial_upload() {
@@ -326,7 +328,7 @@ class FontManager : public microreader::FontManager {
   // around the current base size). True if it can be used.
   bool load_fonts_() {
     release_();
-#ifdef MICROREADER_X3
+#if BOARD_BUILTIN_FONTS
     builtin_loaded_ = nullptr;  // now showing the partition's font
 #endif
     const uint32_t total = FontPartition::stored_size();
@@ -474,7 +476,7 @@ class FontManager : public microreader::FontManager {
   Slot slots_[microreader::kMaxFontSizes];
   int part_num_ = 0;   // sizes of the partition's font (0: the font in use isn't from the partition)
   int part_base_ = 1;  // base size the loaded sizes were chosen around (Font Size default: 22 px)
-#ifdef MICROREADER_X3
+#if BOARD_BUILTIN_FONTS
   const char* builtin_loaded_ = nullptr;  // asset name of the built-in font in use, if any
 #endif
 };

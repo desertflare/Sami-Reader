@@ -1,7 +1,7 @@
 #pragma once
 
-// E-ink driver for the Xteink X3 (792x528 panel). Selected by MICROREADER_X3;
-// the X4 uses epd.h (SSD1677) instead.
+// E-ink driver for the Xteink X3 (792x528 panel). Selected by board.h
+// (BOARD_DISPLAY_X3_UC); the X4 uses epd.h (SSD1677) instead.
 //
 // X3 units ship with one of two display controllers that speak the same
 // "UC-style" command set but need different init code and waveforms:
@@ -34,18 +34,19 @@
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_log.h"
+#include "board.h"
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "microreader/display/DrawBuffer.h"
 
-#define EPD_SCLK GPIO_NUM_8
-#define EPD_MOSI GPIO_NUM_10
-#define EPD_CS GPIO_NUM_21
-#define EPD_DC GPIO_NUM_4
-#define EPD_RST GPIO_NUM_5
-#define EPD_BUSY GPIO_NUM_6
+#define EPD_SCLK board::kEpdSclk
+#define EPD_MOSI board::kEpdMosi
+#define EPD_CS board::kEpdCs
+#define EPD_DC board::kEpdDc
+#define EPD_RST board::kEpdRst
+#define EPD_BUSY board::kEpdBusy
 
 // clang-format off
 namespace x3lut {
@@ -191,19 +192,19 @@ class EInkDisplay : public microreader::IDisplay {
 
     spi_bus_config_t bus{};
     bus.mosi_io_num = EPD_MOSI;
-    bus.miso_io_num = GPIO_NUM_7;  // shared with the SD card
+    bus.miso_io_num = board::kSpiMiso;  // shared with the SD card
     bus.sclk_io_num = EPD_SCLK;
     bus.quadwp_io_num = -1;
     bus.quadhd_io_num = -1;
     bus.max_transfer_sz = 4096;
-    spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO);
+    spi_bus_initialize(board::kEpdSpiHost, &bus, SPI_DMA_CH_AUTO);
 
     spi_device_interface_config_t dev{};
     dev.clock_speed_hz = (controller_ == Controller::UC8279 ? 20 : 10) * 1000 * 1000;
     dev.mode = 0;
     dev.spics_io_num = -1;
     dev.queue_size = 1;
-    spi_bus_add_device(SPI2_HOST, &dev, &spi_);
+    spi_bus_add_device(board::kEpdSpiHost, &dev, &spi_);
 
     resetDisplay();
     initDisplayController(true);

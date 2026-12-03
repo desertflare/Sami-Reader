@@ -6,6 +6,7 @@
 #include <cmath>
 #include <ctime>
 
+#include "board.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
@@ -16,14 +17,15 @@
 #include "microreader/Input.h"
 #include "microreader/Runtime.h"
 
-// Assuming battery is connected to ADC1 channel for GPIO0
-// Usually GPIO0 maps to ADC1_CHANNEL_0 on ESP32-C3
-// But you may need to adjust the exact channel or unit if different
+// Battery level, by board (board.h):
+//   X4: voltage through a x2 divider on GPIO0 = ADC1 channel 0.
+//   X3: a BQ27220 fuel gauge reports the state of charge over I2C.
+//   X4 Classic: a CW2017 fuel gauge over I2C. It reports a percentage once
+//     the stock firmware has given it the battery's profile; until then
+//     the cell voltage it measures is turned into a percentage like the X4's.
 #define BATTERY_ADC_CHANNEL ADC_CHANNEL_0
 
-#ifdef MICROREADER_X3
-// The X3 has no battery voltage divider; a BQ27220 fuel gauge reports the
-// state of charge over I2C (SDA = GPIO20, SCL = GPIO0, address 0x55).
+#if BOARD_BATTERY_BQ27220 || BOARD_BATTERY_CW2017
 #include "driver/i2c_master.h"
 #endif
 
@@ -31,7 +33,7 @@ class Esp32Runtime final : public microreader::IRuntime {
  public:
   explicit Esp32Runtime(uint32_t frame_time_ms, adc_oneshot_unit_handle_t adc_handle)
       : frame_time_ms_(frame_time_ms), frame_start_ms_(0), adc1_handle_(adc_handle) {
-#ifndef MICROREADER_X3
+#if BOARD_BATTERY_ADC
     init_battery_adc();  // X3: GPIO0 is the fuel gauge's I2C clock, not an ADC pin
 #endif
   }
@@ -63,14 +65,16 @@ class Esp32Runtime final : public microreader::IRuntime {
   }
 
   std::optional<uint8_t> battery_percentage() const override {
-#ifdef MICROREADER_X3
+#if BOARD_BATTERY_BQ27220
     return bq27220_percentage_();
+#elif BOARD_BATTERY_CW2017
+    return cw2017_percentage_();
 #else
     return adc_percentage_();
 #endif
   }
 
-#ifdef MICROREADER_X3
+#if BOARD_BATTERY_BQ27220
   std::optional<uint8_t> bq27220_percentage_() const {
     // The gauge keeps its own reading; polling more than every few seconds
     // only adds I2C traffic.
@@ -90,12 +94,51 @@ class Esp32Runtime final : public microreader::IRuntime {
     last_pct_ = static_cast<uint8_t>(soc);
     return last_pct_;
   }
+#endif
 
+#if BOARD_BATTERY_CW2017
+  std::optional<uint8_t> cw2017_percentage_() const {
+    const uint32_t now = millis();
+    if (last_pct_.has_value() && now - last_gauge_poll_ms_ < 5000)
+      return last_pct_;
+    if (!gauge_ && !init_gauge_())
+      return last_pct_;
+    // The gauge's own percentage, when it is running with a battery profile
+    // (MODE 0x08 = 0, VERSION 0x00 = 0x0D/0x0F, profile flag = bit 7 of 0x0B).
+    uint8_t mode = 0xFF, version = 0, config = 0, soc = 0xFF;
+    if (cw2017_read_(0x08, mode) && cw2017_read_(0x00, version) && cw2017_read_(0x0B, config) &&
+        cw2017_read_(0x04, soc) && mode == 0x00 && (version & 0xFD) == 0x0D && (config & 0x80) && soc <= 100) {
+      last_gauge_poll_ms_ = now;
+      last_pct_ = soc;
+      return last_pct_;
+    }
+    // Otherwise estimate from the cell voltage: VCELL is 14 bits over
+    // 0x02/0x03, about 0.3125 mV per step.
+    uint8_t hi = 0, lo = 0;
+    if (!cw2017_read_(0x02, hi) || !cw2017_read_(0x03, lo))
+      return last_pct_;
+    const uint32_t raw14 = static_cast<uint32_t>((hi & 0x3F) << 8) | lo;
+    const uint32_t mv = (raw14 * 5 + 8) >> 4;
+    if (mv < 2500 || mv > 4500)
+      return last_pct_;  // not a believable cell voltage
+    last_gauge_poll_ms_ = now;
+    const int new_pct = lipo_percent_(mv / 1000.0);
+    if (!last_pct_.has_value() || std::abs(new_pct - static_cast<int>(last_pct_.value())) >= kHysteresisPercent)
+      last_pct_ = static_cast<uint8_t>(new_pct);
+    return last_pct_;
+  }
+
+  bool cw2017_read_(uint8_t reg, uint8_t& out) const {
+    return i2c_master_transmit_receive(gauge_, &reg, 1, &out, 1, 50) == ESP_OK;
+  }
+#endif
+
+#if BOARD_BATTERY_BQ27220 || BOARD_BATTERY_CW2017
   bool init_gauge_() const {
     i2c_master_bus_config_t bus{};
     bus.i2c_port = I2C_NUM_0;
-    bus.sda_io_num = GPIO_NUM_20;
-    bus.scl_io_num = GPIO_NUM_0;
+    bus.sda_io_num = board::kGaugeSda;
+    bus.scl_io_num = board::kGaugeScl;
     bus.clk_source = I2C_CLK_SRC_DEFAULT;
     bus.glitch_ignore_cnt = 7;
     bus.flags.enable_internal_pullup = true;
@@ -105,7 +148,7 @@ class Esp32Runtime final : public microreader::IRuntime {
     }
     i2c_device_config_t dev{};
     dev.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-    dev.device_address = 0x55;
+    dev.device_address = board::kGaugeAddr;
     dev.scl_speed_hz = 400000;
     if (i2c_master_bus_add_device(gauge_bus_, &dev, &gauge_) != ESP_OK) {
       gauge_ = nullptr;
@@ -135,23 +178,27 @@ class Esp32Runtime final : public microreader::IRuntime {
     float millivolts = voltage_mv * 2.0f;  // Voltage divider multiplier
 
     double volts = millivolts / 1000.0;
-    // Polynomial derived from LiPo samples
+
+    // Hysteresis: only update the displayed value when the new reading differs
+    // by more than kHysteresisPercent from the last displayed value.  This
+    // prevents voltage noise causing the indicator to flicker between adjacent
+    // percentages when switching screens.
+    const int new_pct = lipo_percent_(volts);
+    if (!last_pct_.has_value() || std::abs(new_pct - static_cast<int>(last_pct_.value())) >= kHysteresisPercent) {
+      last_pct_ = static_cast<uint8_t>(new_pct);
+    }
+    return last_pct_;
+  }
+
+  // Battery percentage from the cell voltage (polynomial from LiPo samples).
+  static int lipo_percent_(double volts) {
     double y = -144.9390 * volts * volts * volts + 1655.8629 * volts * volts - 6158.8520 * volts + 7501.3202;
 
     // Clamp to [0,100] and round
     y = std::max(y, 0.0);
     y = std::min(y, 100.0);
     y = std::round(y);
-
-    // Hysteresis: only update the displayed value when the new reading differs
-    // by more than kHysteresisPercent from the last displayed value.  This
-    // prevents voltage noise causing the indicator to flicker between adjacent
-    // percentages when switching screens.
-    const int new_pct = static_cast<int>(y);
-    if (!last_pct_.has_value() || std::abs(new_pct - static_cast<int>(last_pct_.value())) >= kHysteresisPercent) {
-      last_pct_ = static_cast<uint8_t>(new_pct);
-    }
-    return last_pct_;
+    return static_cast<int>(y);
   }
 
   void yield() override {
@@ -174,7 +221,7 @@ class Esp32Runtime final : public microreader::IRuntime {
   }
 
  private:
-#ifdef MICROREADER_X3
+#if BOARD_BATTERY_BQ27220 || BOARD_BATTERY_CW2017
   mutable i2c_master_bus_handle_t gauge_bus_ = nullptr;
   mutable i2c_master_dev_handle_t gauge_ = nullptr;
   mutable uint32_t last_gauge_poll_ms_ = 0;

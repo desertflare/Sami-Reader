@@ -1,6 +1,7 @@
 ﻿#pragma once
 
-// EInkDisplay driver for ESP-IDF (SSD1677).
+// SSD1677 e-ink driver for ESP-IDF: the X4's panel, and one of the three the
+// X4 Classic may have. Pins come from board.h.
 
 #include <cstdint>
 #include <cstring>
@@ -8,18 +9,19 @@
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_log.h"
+#include "board.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "microreader/display/DrawBuffer.h"
 
-// ---- Pin assignments ----
-#define EPD_SCLK GPIO_NUM_8
-#define EPD_MOSI GPIO_NUM_10
-#define EPD_CS GPIO_NUM_21
-#define EPD_DC GPIO_NUM_4
-#define EPD_RST GPIO_NUM_5
-#define EPD_BUSY GPIO_NUM_6
+// ---- Pin assignments (board.h) ----
+#define EPD_SCLK board::kEpdSclk
+#define EPD_MOSI board::kEpdMosi
+#define EPD_CS board::kEpdCs
+#define EPD_DC board::kEpdDc
+#define EPD_RST board::kEpdRst
+#define EPD_BUSY board::kEpdBusy
 
 // ---- SSD1677 command definitions ----
 #define CMD_SOFT_RESET 0x12
@@ -157,7 +159,7 @@ static const uint8_t kLutFactoryQuality[] = {
 // ---- Refresh modes (internal) ----
 enum EpdRefreshMode { EPD_FULL_REFRESH, EPD_HALF_REFRESH, EPD_FAST_REFRESH };
 
-class EInkDisplay : public microreader::IDisplay {
+class Ssd1677Display : public microreader::IDisplay {
  public:
   static constexpr uint16_t DISPLAY_WIDTH = microreader::DisplayFrame::kPanelWidth;  // 800 (full panel)
   static constexpr uint16_t DISPLAY_HEIGHT = microreader::DisplayFrame::kPhysicalHeight;
@@ -220,19 +222,19 @@ class EInkDisplay : public microreader::IDisplay {
 
     spi_bus_config_t bus{};
     bus.mosi_io_num = EPD_MOSI;
-    bus.miso_io_num = GPIO_NUM_7;  // shared with SD card
+    bus.miso_io_num = board::kSpiMiso;  // X4: shared with the SD card
     bus.sclk_io_num = EPD_SCLK;
     bus.quadwp_io_num = -1;
     bus.quadhd_io_num = -1;
     bus.max_transfer_sz = 4096;
-    spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO);
+    spi_bus_initialize(board::kEpdSpiHost, &bus, SPI_DMA_CH_AUTO);
 
     spi_device_interface_config_t dev{};
-    dev.clock_speed_hz = 40 * 1000 * 1000;
+    dev.clock_speed_hz = board::kEpdSpiHz;
     dev.mode = 0;
     dev.spics_io_num = -1;
     dev.queue_size = 1;
-    spi_bus_add_device(SPI2_HOST, &dev, &spi_);
+    spi_bus_add_device(board::kEpdSpiHost, &dev, &spi_);
 
     resetDisplay();
     initDisplayController(true);
@@ -597,3 +599,7 @@ class EInkDisplay : public microreader::IDisplay {
     setCustomLUT_(nullptr);
   }
 };
+
+#if !BOARD_DISPLAY_X4C_MULTI
+using EInkDisplay = Ssd1677Display;
+#endif
