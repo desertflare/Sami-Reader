@@ -1,9 +1,12 @@
-# Builds the ESP32-C3 firmware on GitHub's servers and publishes it as a
-# release with a ready-to-flash `sami-firmware.bin` (an app image for the
-# CrossPoint web flasher's custom-firmware option, which writes it to the
-# spare OTA slot).
+# Builds the firmware on GitHub's servers and publishes it as a release with
+# ready-to-flash files (app images for the CrossPoint web flasher's
+# custom-firmware option, which writes them to the spare OTA slot):
+# sami-firmware.bin (X4), sami-firmware-x3.bin (X3) and
+# sami-firmware-x4c.bin (X4 Classic).
 #
-# Runs on every push. Nothing needs to be installed on your own computer.
+# Runs on every push; only pushes to main publish a release (other branches
+# keep their files with the run, under "Artifacts"). Nothing needs to be
+# installed on your own computer.
 
 name: Build firmware
 
@@ -42,8 +45,10 @@ jobs:
       - name: Install PlatformIO
         run: pip install --upgrade platformio
 
-      - name: Install the ESP-IDF framework and toolchain
-        run: pio pkg install -e esp32c3
+      - name: Install the ESP-IDF framework and toolchains
+        run: |
+          pio pkg install -e esp32c3
+          pio pkg install -e esp32s3-x4c
 
       # tools/patch_ffconf.py enables exFAT SD cards by patching the framework's
       # ffconf.h. As a pre-build script it silently skips when the framework
@@ -76,14 +81,26 @@ jobs:
           # The two devices must not get each other's firmware.
           cmp -s sami-firmware.bin sami-firmware-x3.bin && exit 1 || true
 
+      - name: Build (X4 Classic, experimental)
+        run: pio run -e esp32s3-x4c
+
+      - name: Collect the X4 Classic firmware file
+        run: |
+          cp .pio/build/esp32s3-x4c/firmware.bin sami-firmware-x4c.bin
+          ls -l sami-firmware-x4c.bin
+          test "$(head -c1 sami-firmware-x4c.bin | od -An -tx1 | tr -d ' ')" = "e9"
+          # Byte 12 of the image header is the chip: 0x09 = ESP32-S3.
+          test "$(od -An -tx1 -j12 -N1 sami-firmware-x4c.bin | tr -d ' ')" = "09"
+
       # Each file must fit the device's firmware slot (X4: 0x640000 bytes,
-      # X3: 0x770000), or the flasher would cut it off.
+      # X3: 0x770000, X4 Classic: 0x7E0000), or the flasher would cut it off.
       - name: Check the firmware fits
         run: |
-          x4=$(stat -c%s sami-firmware.bin); x3=$(stat -c%s sami-firmware-x3.bin)
-          echo "X4: $x4 of 6553600 bytes; X3: $x3 of 7798784 bytes"
+          x4=$(stat -c%s sami-firmware.bin); x3=$(stat -c%s sami-firmware-x3.bin); x4c=$(stat -c%s sami-firmware-x4c.bin)
+          echo "X4: $x4 of 6553600 bytes; X3: $x3 of 7798784 bytes; X4 Classic: $x4c of 8257536 bytes"
           test "$x4" -le 6553600
           test "$x3" -le 7798784
+          test "$x4c" -le 8257536
 
       # The X4 uses its reader font straight from flash, next to the firmware,
       # in the chip's 8 MB flash window. Build 10 grew the firmware until a
@@ -102,6 +119,7 @@ jobs:
           path: |
             sami-firmware.bin
             sami-firmware-x3.bin
+            sami-firmware-x4c.bin
 
       # The release is named by the first line of release.txt
       # ("Build 10 - homepage options and fonts" → tag build-10); the lines
@@ -109,6 +127,7 @@ jobs:
       # name replaces that release. Without release.txt, releases are numbered
       # by workflow run as before.
       - name: Publish a release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -125,7 +144,7 @@ jobs:
             fi
           fi
           notes=$(cat <<'EOF'
-          Firmware for the Xteink X4 and X3, built automatically from this repository.
+          Firmware for the Xteink X4, X3 and X4 Classic, built automatically from this repository.
 
           **To install:** download the file for your device below, then flash it with the
           CrossPoint web flasher (https://crosspointreader.com/#flash-tools) in Chrome or
@@ -133,6 +152,7 @@ jobs:
 
           - `sami-firmware.bin` — Xteink **X4**
           - `sami-firmware-x3.bin` — Xteink **X3** (experimental)
+          - `sami-firmware-x4c.bin` — Xteink **X4 Classic** (experimental, not yet tried on a real one)
           EOF
           )
           if [ -n "$news" ]; then
@@ -142,7 +162,7 @@ jobs:
             echo "Replacing the existing release $tag"
             gh release delete "$tag" --cleanup-tag --yes
           fi
-          gh release create "$tag" sami-firmware.bin sami-firmware-x3.bin \
+          gh release create "$tag" sami-firmware.bin sami-firmware-x3.bin sami-firmware-x4c.bin \
             --target "${{ github.sha }}" \
             --title "$title" \
             --notes "$notes"

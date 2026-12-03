@@ -1,0 +1,10 @@
+# Xteink X4 Classic partition layout (the stock table: dual 0x7E0000 app
+# slots and a small 80 KB spiffs). Only used for the build's size checks:
+# Sami is flashed into an app slot and uses the device's own table.
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x7E0000,
+app1,     app,  ota_1,   0x7F0000, 0x7E0000,
+spiffs,   data, spiffs,  0xFD0000, 0x14000,
+coredump, data, coredump,0xFE4000, 0x10000,

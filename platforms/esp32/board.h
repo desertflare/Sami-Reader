@@ -25,8 +25,10 @@
 //   BOARD_USB_SENSE_GPIO      USB presence read from a GPIO (else the USB serial port)
 //   BOARD_BUILTIN_FONTS       reader fonts stored ready to use in the firmware
 //                             (else unpacked into the "spiffs" partition)
-//   BOARD_SLOT_TOOLS          Settings offers "Switch to app0/app1" and the
-//                             font-partition developer items
+//
+// (Settings' "Switch to app0/app1" and font-partition items are X4-only; the
+// shared screen code checks the MICROREADER_* defines for that, see
+// lib/microreader/screens/SettingsScreen.cpp.)
 
 #include "driver/gpio.h"
 #include "driver/spi_common.h"
@@ -54,7 +56,6 @@
 #define BOARD_SD_POWER_SWITCH 1
 #define BOARD_USB_SENSE_GPIO 0
 #define BOARD_BUILTIN_FONTS 1
-#define BOARD_SLOT_TOOLS 0
 
 namespace board {
 inline constexpr const char* kName = "Xteink X4 Classic";
@@ -113,7 +114,6 @@ inline constexpr uint8_t kGaugeAddr = 0x63;
 #define BOARD_SD_POWER_SWITCH 1
 #define BOARD_USB_SENSE_GPIO 0  // GPIO20 is the gauge's I2C data line here
 #define BOARD_BUILTIN_FONTS 1
-#define BOARD_SLOT_TOOLS 0
 
 namespace board {
 inline constexpr const char* kName = "Xteink X3";
@@ -158,7 +158,6 @@ inline constexpr uint8_t kGaugeAddr = 0x55;
 #define BOARD_SD_POWER_SWITCH 0
 #define BOARD_USB_SENSE_GPIO 1
 #define BOARD_BUILTIN_FONTS 0
-#define BOARD_SLOT_TOOLS 1
 
 namespace board {
 inline constexpr const char* kName = "Xteink X4";

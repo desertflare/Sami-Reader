@@ -124,6 +124,13 @@ class IDisplay {
   virtual bool uc_grayscale() const {
     return false;
   }
+
+  // False for a panel that shows black & white only (the X4 Classic's
+  // UltraChip controllers, until they get a grayscale pass): sleep pictures
+  // are then drawn with light gray as white and dark gray as black.
+  virtual bool can_show_gray() const {
+    return true;
+  }
 };
 
 // Double-buffered display with simple draw helpers.
@@ -868,7 +875,10 @@ class DrawBuffer {
       }
     };
 
-    if (display_.uc_grayscale()) {
+    if (!display_.can_show_gray()) {
+      decode([](int s) { return s <= 1; });  // white and light gray -> white
+      display_.full_refresh(inactive_(), RefreshMode::Half, /*turnOffScreen=*/true);
+    } else if (display_.uc_grayscale()) {
       // UC-style (X3): show the black & white frame first, then one tint pass
       // pulls chosen pixels up from black to dark or light gray.
       decode([](int s) { return s == 0; });  // white only; grays start out black

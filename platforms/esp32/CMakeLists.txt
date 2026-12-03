@@ -56,13 +56,19 @@ set(MINIZ_DIR ${CMAKE_CURRENT_LIST_DIR}/../../third_party/miniz)
 if(MICROREADER_X3_BUILD)
     idf_build_set_property(COMPILE_DEFINITIONS "-DMICROREADER_X3" APPEND)
 endif()
+# Same for the X4 Classic, which also needs the S3's SD/MMC driver.
+set(board_requires "")
+if(MICROREADER_X4C_BUILD)
+    idf_build_set_property(COMPILE_DEFINITIONS "-DMICROREADER_X4C" APPEND)
+    list(APPEND board_requires esp_driver_sdmmc esp_driver_i2c esp_driver_usb_serial_jtag)
+endif()
 
 idf_component_register(
     SRCS ${app_sources} ${lib_sources} ${CMAKE_CURRENT_LIST_DIR}/miniz_wrapper.cpp
          ${CMAKE_CURRENT_LIST_DIR}/assets_embedded.S
     INCLUDE_DIRS "." "${CMAKE_CURRENT_LIST_DIR}/../../lib" "${MINIZ_DIR}"
     REQUIRES fatfs driver wear_levelling esp_wifi esp_netif esp_event nvs_flash esp_http_server lwip
-             esp_partition esp_mm)
+             esp_partition esp_mm ${board_requires})
 
 # IDF 5.x adds -Wno-old-style-declaration (C-only) globally; GCC -Werror rejects
 # it when compiling C++ files. Remove both flags from the entire IDF build so that:

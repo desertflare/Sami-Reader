@@ -1,0 +1,10 @@
+# Extra settings for ESP32-S3 builds (the Xteink X4 Classic). ESP-IDF reads
+# this file on top of sdkconfig.defaults whenever the target is esp32s3.
+
+# The X4 Classic's flash: 16 MB, dual I/O (as CrossPoint builds for it).
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+
+# The 8 MB PSRAM is left off for now: Sami fits in the internal RAM, as on
+# the X4, and this avoids depending on the PSRAM type of every unit.
+CONFIG_SPIRAM=n

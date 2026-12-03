@@ -1,6 +1,6 @@
 # Sami
 
-**Free, open-source firmware for the Xteink X4 and Xteink X3 e-readers, built on [Microreader](https://github.com/CidVonHighwind/microreader)** — so it's super fast — with a cover home page of your last nine books, reading statistics and a daily goal, sleep screens that change every night, four built-in reading fonts and Wi-Fi book transfer from any phone or computer.
+**Free, open-source firmware for the Xteink X4 and Xteink X3 e-readers (and, experimentally, the X4 Classic), built on [Microreader](https://github.com/CidVonHighwind/microreader)** — so it's super fast — with a cover home page of your last nine books, reading statistics and a daily goal, sleep screens that change every night, four built-in reading fonts and Wi-Fi book transfer from any phone or computer.
 
 ![Sami on the Xteink X4: cover home page with nine books, Reading Stats, book-cover sleep screen and a page in Literata](images/sami/hero.png)
 
@@ -8,6 +8,8 @@
   <a href="../../releases/latest/download/sami-firmware.bin"><b>⬇ Download for Xteink X4</b></a>
   &nbsp;·&nbsp;
   <a href="../../releases/latest/download/sami-firmware-x3.bin"><b>⬇ Download for Xteink X3</b></a>
+  &nbsp;·&nbsp;
+  <a href="../../releases/latest/download/sami-firmware-x4c.bin"><b>⬇ X4 Classic (experimental)</b></a>
   &nbsp;·&nbsp;
   <a href="../../releases">All releases</a>
   &nbsp;·&nbsp;
@@ -27,17 +29,20 @@ What Sami adds is everything around the reading: a home page that opens on the b
 
 It's a personal project, made for daily reading on a pocket-sized device. Every change is built automatically and published on the [Releases](../../releases) page, so installing or updating is a download and a few clicks in the browser.
 
-## Available for X4 and X3
+## Available for X4, X3 and X4 Classic
 
 | Device | Firmware file | Status |
 |---|---|---|
 | **Xteink X4** | [`sami-firmware.bin`](../../releases/latest/download/sami-firmware.bin) | Main device, used daily |
 | **Xteink X3** | [`sami-firmware-x3.bin`](../../releases/latest/download/sami-firmware-x3.bin) | **Experimental** — runs on a real X3 (screen, buttons and reading confirmed), still collecting feedback |
+| **Xteink X4 Classic** (X4 V2) | [`sami-firmware-x4c.bin`](../../releases/latest/download/sami-firmware-x4c.bin) | **Experimental, untested** — builds, but hasn't run on a real X4 Classic yet. Testers welcome |
 
-Both versions are built from the same code and have the same features. The X3 build drives the X3's 792×528 screen (either of its two display controllers, detected at start-up), its battery gauge and SD card power switch, and stores all four fonts ready to use inside the firmware.
+All versions are built from the same code and have the same features. The X3 build drives the X3's 792×528 screen (either of its two display controllers, detected at start-up), its battery gauge and SD card power switch, and stores all four fonts ready to use inside the firmware.
+
+The X4 Classic has the X4's screen size but a different chip (ESP32-S3) and different wiring. Its build finds out at start-up which of the three display controllers the unit has (SSD1677, UC8179 or UC8279), reads the SD card over the S3's own SD interface, the battery from its fuel gauge, and its buttons directly, and stores the fonts inside the firmware like the X3. Text is black & white (no smoothed text yet), and on units with a UC8179 or UC8279 display, sleep pictures are black & white too. Each reader's pins and hardware choices are listed in [`platforms/esp32/board.h`](platforms/esp32/board.h).
 
 > [!IMPORTANT]
-> The two files are **not interchangeable**. The X4 file on an X3 (or the other way round) gives a scrambled screen. If that happens, just flash the right file — see [Installing](#installing).
+> The files are **not interchangeable**. The X4 file on an X3 (or the other way round) gives a scrambled screen, and the X4 and X3 files don't run on an X4 Classic at all. If that happens, just flash the right file — see [Installing](#installing).
 
 ## Features
 
@@ -162,9 +167,9 @@ While reading, press **▶** for the book menu and turn on **Chapter Bar**. An o
 
 You need the reader charged above ~30%, a **USB-C data cable**, and a computer with **Chrome** or **Edge** (Safari and Firefox can't talk to the reader).
 
-1. **Download** the file for your device: [X4](../../releases/latest/download/sami-firmware.bin) or [X3](../../releases/latest/download/sami-firmware-x3.bin).
-2. Turn the reader on and plug it straight into the computer. Close any other page that's connected to it.
-3. Open the **[CrossPoint web flasher](https://crosspointreader.com/#flash-tools)** and choose your model (**Xteink X4** or **Xteink X3**).
+1. **Download** the file for your device: [X4](../../releases/latest/download/sami-firmware.bin), [X3](../../releases/latest/download/sami-firmware-x3.bin) or [X4 Classic](../../releases/latest/download/sami-firmware-x4c.bin) (experimental).
+2. Turn the reader on and plug it straight into the computer (the X4 Classic through its magnetic charging adapter). Close any other page that's connected to it.
+3. Open the **[CrossPoint web flasher](https://crosspointreader.com/#flash-tools)** and choose your model (**Xteink X4**, **Xteink X3** or **Xteink X4 Classic**).
 4. Choose **Custom .bin**, pick the file you downloaded, click **Flash**, select the reader in the pop-up and **Connect**.
 5. Wait until it's done, then restart the reader if it doesn't restart by itself: unplug, press the small **reset** button, then hold **power** for 3–5 seconds. The home page now says **Sami**.
 6. First time only: set the date — on the home page press **◀** for Settings and select **Date**.
@@ -173,7 +178,7 @@ Your books, reading positions and settings live on the SD card and are kept.
 
 **Updating:** download the latest file and repeat steps 2–5. Your stats, finished shelf, Wi-Fi networks and settings stay.
 
-**Going back (X4):** the flasher installs Sami next to your previous firmware. **Settings → Switch to app0 / app1** (at the very bottom) restarts into the other one. On the X3, flash the old firmware again with the web flasher.
+**Going back (X4):** the flasher installs Sami next to your previous firmware. **Settings → Switch to app0 / app1** (at the very bottom) restarts into the other one. On the X3 and X4 Classic, flash the old firmware again with the web flasher.
 
 **Which version do I have?** It's under the title in Settings, e.g. *Build 11 (2.0-dev…)*.
 
@@ -237,10 +242,10 @@ Page-turn and menu directions can be flipped in **Settings → Side Paging / Bot
 
 Every push to this repository runs [`.github/workflows/build-firmware.yml`](.github/workflows/build-firmware.yml), which:
 
-1. builds both firmware files (`esp32c3` for the X4, `esp32c3-x3` for the X3) with exFAT support,
-2. checks each file is a valid app image, that the two differ, and that each fits its device's firmware slot (X4: 6.25 MB, X3: 7.4 MB),
+1. builds the three firmware files (`esp32c3` for the X4, `esp32c3-x3` for the X3, `esp32s3-x4c` for the X4 Classic) with exFAT support,
+2. checks each file is a valid app image, that the X4 and X3 files differ, that the X4 Classic file is for the ESP32-S3, and that each fits its device's firmware slot (X4: 6.25 MB, X3: 7.4 MB, X4 Classic: 7.9 MB),
 3. checks the X4's reader fonts still fit next to the firmware in the chip's 8 MB flash window ([`tools/check_font_space.py`](tools/check_font_space.py)) and prints how many text sizes of each font load at once,
-4. publishes them as a release.
+4. publishes them as a release — for pushes to `main` only; other branches keep their files with the run, under *Artifacts*.
 
 Releases are named from the first line of [`release.txt`](release.txt) — `Build 11 - font fix and 9 recent books` becomes tag `build-11` — and the lines after it become the release's *What's new*. Pushing again with the same name replaces that release. Nothing needs to be installed on your computer.
 
@@ -257,6 +262,7 @@ Releases are named from the first line of [`release.txt`](release.txt) — `Buil
 ```bash
 pio run -e esp32c3            # Xteink X4  → .pio/build/esp32c3/firmware.bin
 pio run -e esp32c3-x3         # Xteink X3  → .pio/build/esp32c3-x3/firmware.bin
+pio run -e esp32s3-x4c        # Xteink X4 Classic → .pio/build/esp32s3-x4c/firmware.bin
 pio run -e esp32c3 -t upload  # build and flash over USB
 pio device monitor -b 115200  # serial log
 ```

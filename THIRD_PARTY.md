@@ -38,6 +38,18 @@ The X3 hardware details (pins, battery gauge, SD power switch) also follow
 PapyriX's board profiles and an X3 display-driver analysis by CrazyCoder
 (https://gist.github.com/CrazyCoder/82fec0bbd0e515dcc237d3db7451ec6f).
 
+## Xteink X4 Classic support
+
+The X4 Classic support — the pins and power sequences in
+`platforms/esp32/board.h` and `main.cpp`, the display-controller probe and
+panel IDs, and the UC8179/UC8279 command sequences in
+`platforms/esp32/epd_x4c.h`, the SD card power cycle in `sdcard.h` and the
+CW2017 fuel gauge registers in `runtime.h` — is ported from the
+**FreeInk SDK** (https://github.com/Free-Ink/freeink-sdk), MIT License
+(text above), Copyright (c) 2026 FreeInk: its `XTEINK_X4_CLASSIC` board
+profile, `XteinkDetect`, `Uc8179Driver`, `Uc8279X4Driver`, `PowerManager`
+and `BatteryMonitor`.
+
 ## Reader fonts: Literata and Atkinson Hyperlegible
 
 `resources/fonts/literata.*` and `resources/fonts/atkinson.*` are bitmap

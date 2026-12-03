@@ -1,5 +1,7 @@
 #pragma once
 
+#include "board.h"
+
 // Wi-Fi File Transfer for the ESP32-C3 (Sami Reader).
 //
 // Joins a Wi-Fi network (or starts a "Sami Reader" hotspot) and serves the
@@ -347,10 +349,14 @@ class Esp32WifiTransfer final : public microreader::IWifiTransfer {
       return true;
     if (!base_ready_) {
       esp_err_t err = nvs_flash_init();
+#if !BOARD_DISPLAY_X4C_MULTI
+      // (Not on the X4 Classic: its NVS holds the factory's record of which
+      // display the unit has, which the display driver needs at every boot.)
       if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         nvs_flash_erase();
         err = nvs_flash_init();
       }
+#endif
       if (err != ESP_OK) {
         ESP_LOGE(kTag, "nvs init: %s", esp_err_to_name(err));
         return false;
