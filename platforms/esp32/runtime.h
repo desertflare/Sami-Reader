@@ -23,9 +23,19 @@
 //   X4 Classic: a CW2017 fuel gauge over I2C. It reports a percentage once
 //     the stock firmware has given it the battery's profile; until then
 //     the cell voltage it measures is turned into a percentage like the X4's.
-#define BATTERY_ADC_CHANNEL ADC_CHANNEL_0
+//   Picco: voltage through a x2 divider on GPIO1 = ADC1 channel 0, turned
+//     into a percentage with the stock firmware's tables for its
+//     high-voltage cell (one while charging, one on battery; the SGM41562
+//     charger says which).
 
 #include "i2c_bus.h"
+#include "picco_i2c.h"
+
+#if BOARD_BATTERY_ADC
+#define BATTERY_ADC_CHANNEL static_cast<adc_channel_t>(board::kBatteryAdcChannel)
+#else
+#define BATTERY_ADC_CHANNEL ADC_CHANNEL_0  // not read on this board
+#endif
 
 class Esp32Runtime final : public microreader::IRuntime {
  public:
@@ -143,9 +153,19 @@ class Esp32Runtime final : public microreader::IRuntime {
       return std::nullopt;
 
     int adc_raw = 0;
+#if BOARD_CHARGER_SGM41562
+    // Picco: the middle of three readings, which drops a lone spike.
+    int r[3] = {};
+    for (int& v : r)
+      if (adc_oneshot_read(adc1_handle_, BATTERY_ADC_CHANNEL, &v) != ESP_OK)
+        return std::nullopt;
+    std::sort(r, r + 3);
+    adc_raw = r[1];
+#else
     if (adc_oneshot_read(adc1_handle_, BATTERY_ADC_CHANNEL, &adc_raw) != ESP_OK) {
       return std::nullopt;
     }
+#endif
 
     int voltage_mv = 0;
     if (adc_cali_handle_) {
@@ -157,18 +177,51 @@ class Esp32Runtime final : public microreader::IRuntime {
 
     float millivolts = voltage_mv * 2.0f;  // Voltage divider multiplier
 
+#if !BOARD_CHARGER_SGM41562
     double volts = millivolts / 1000.0;
+#endif
 
     // Hysteresis: only update the displayed value when the new reading differs
     // by more than kHysteresisPercent from the last displayed value.  This
     // prevents voltage noise causing the indicator to flicker between adjacent
     // percentages when switching screens.
+#if BOARD_CHARGER_SGM41562
+    bool known = false;
+    const bool charging = picco_i2c::charging(known);
+    const int new_pct = picco_percent_(static_cast<int>(millivolts), known && charging);
+#else
     const int new_pct = lipo_percent_(volts);
+#endif
     if (!last_pct_.has_value() || std::abs(new_pct - static_cast<int>(last_pct_.value())) >= kHysteresisPercent) {
       last_pct_ = static_cast<uint8_t>(new_pct);
     }
     return last_pct_;
   }
+
+#if BOARD_CHARGER_SGM41562
+  // Picco: the stock firmware's tables, battery mV at 100%, 95%, ... 0%
+  // (via the FreeInk SDK), interpolated in between. The charging table
+  // repeats its top value; that step spans 90..100%.
+  static int picco_percent_(int mv, bool charging) {
+    static constexpr int kCharging[21] = {4305, 4305, 4300, 4290, 4235, 4187, 4124, 4078, 4045, 4013, 3984,
+                                          3961, 3941, 3923, 3906, 3894, 3876, 3840, 3805, 3760, 3500};
+    static constexpr int kOnBattery[21] = {4305, 4229, 4171, 4118, 4065, 4019, 3955, 3915, 3876, 3841, 3812,
+                                           3786, 3764, 3745, 3730, 3717, 3697, 3667, 3636, 3565, 3300};
+    const int* t = charging ? kCharging : kOnBattery;
+    if (mv <= t[20])
+      return 0;
+    if (mv >= t[0])
+      return 100;
+    for (int i = 1; i <= 20; ++i) {
+      if (mv < t[i])
+        continue;
+      const int hi = t[i - 1], lo = t[i];
+      const int span = hi == t[0] ? 5 * i : 5;
+      return 100 - 5 * i + (hi > lo ? span * (mv - lo) / (hi - lo) : span);
+    }
+    return 0;
+  }
+#endif
 
   // Battery percentage from the cell voltage (polynomial from LiPo samples).
   static int lipo_percent_(double volts) {
@@ -207,7 +260,19 @@ class Esp32Runtime final : public microreader::IRuntime {
 #endif
 
   void init_battery_adc() {
-    // Configuration for ESP32-C3 ADC1 Channel 0 (GPIO0)
+    // ADC1 channel 0: GPIO0 on the X4 (ESP32-C3), GPIO1 on the Picco
+    // (ESP32-S3).
+#if BOARD_BUTTONS_GPIO
+    // The Picco's keys are plain GPIOs, so ADC1 isn't open yet.
+    if (!adc1_handle_) {
+      adc_oneshot_unit_init_cfg_t unit_cfg{};
+      unit_cfg.unit_id = ADC_UNIT_1;
+      if (adc_oneshot_new_unit(&unit_cfg, &adc1_handle_) != ESP_OK) {
+        adc1_handle_ = nullptr;
+        return;
+      }
+    }
+#endif
     adc_oneshot_chan_cfg_t config = {
         .atten = ADC_ATTEN_DB_12,
         .bitwidth = ADC_BITWIDTH_DEFAULT,

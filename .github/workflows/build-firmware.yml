@@ -2,7 +2,8 @@
 # ready-to-flash files (app images for the CrossPoint web flasher's
 # custom-firmware option, which writes them to the spare OTA slot):
 # sami-firmware.bin (X4), sami-firmware-x3.bin (X3),
-# sami-firmware-x4c.bin (X4 Classic) and sami-firmware-x4pro.bin (X4 Pro).
+# sami-firmware-x4c.bin (X4 Classic), sami-firmware-x4pro.bin (X4 Pro) and
+# sami-firmware-picco.bin (Boox Picco: flashed to its app slot at 0xE0000).
 #
 # Runs on every push; only pushes to main publish a release (other branches
 # keep their files with the run, under "Artifacts"). Nothing needs to be
@@ -50,6 +51,7 @@ jobs:
           pio pkg install -e esp32c3
           pio pkg install -e esp32s3-x4c
           pio pkg install -e esp32s3-x4pro
+          pio pkg install -e esp32s3-picco
 
       # tools/patch_ffconf.py enables exFAT SD cards by patching the framework's
       # ffconf.h. As a pre-build script it silently skips when the framework
@@ -104,18 +106,31 @@ jobs:
           test "$(od -An -tx1 -j12 -N1 sami-firmware-x4pro.bin | tr -d ' ')" = "09"
           cmp -s sami-firmware-x4c.bin sami-firmware-x4pro.bin && exit 1 || true
 
+      - name: Build (Boox Picco, experimental)
+        run: pio run -e esp32s3-picco
+
+      - name: Collect the Boox Picco firmware file
+        run: |
+          cp .pio/build/esp32s3-picco/firmware.bin sami-firmware-picco.bin
+          ls -l sami-firmware-picco.bin
+          test "$(head -c1 sami-firmware-picco.bin | od -An -tx1 | tr -d ' ')" = "e9"
+          test "$(od -An -tx1 -j12 -N1 sami-firmware-picco.bin | tr -d ' ')" = "09"
+          cmp -s sami-firmware-x4pro.bin sami-firmware-picco.bin && exit 1 || true
+
       # Each file must fit the device's firmware slot (X4: 0x640000 bytes,
-      # X3: 0x770000, X4 Classic and X4 Pro: 0x7E0000), or the flasher would
-      # cut it off.
+      # X3: 0x770000, X4 Classic and X4 Pro: 0x7E0000, Picco: 0xE70000), or
+      # the flasher would cut it off.
       - name: Check the firmware fits
         run: |
           x4=$(stat -c%s sami-firmware.bin); x3=$(stat -c%s sami-firmware-x3.bin)
           x4c=$(stat -c%s sami-firmware-x4c.bin); x4pro=$(stat -c%s sami-firmware-x4pro.bin)
-          echo "X4: $x4 of 6553600 bytes; X3: $x3 of 7798784 bytes; X4 Classic: $x4c, X4 Pro: $x4pro of 8257536 bytes"
+          picco=$(stat -c%s sami-firmware-picco.bin)
+          echo "X4: $x4 of 6553600 bytes; X3: $x3 of 7798784 bytes; X4 Classic: $x4c, X4 Pro: $x4pro of 8257536 bytes; Picco: $picco of 15138816 bytes"
           test "$x4" -le 6553600
           test "$x3" -le 7798784
           test "$x4c" -le 8257536
           test "$x4pro" -le 8257536
+          test "$picco" -le 15138816
 
       # The X4 uses its reader font straight from flash, next to the firmware,
       # in the chip's 8 MB flash window. Build 10 grew the firmware until a
@@ -136,6 +151,7 @@ jobs:
             sami-firmware-x3.bin
             sami-firmware-x4c.bin
             sami-firmware-x4pro.bin
+            sami-firmware-picco.bin
 
       # The release is named by the first line of release.txt
       # ("Build 10 - homepage options and fonts" → tag build-10); the lines
@@ -160,7 +176,7 @@ jobs:
             fi
           fi
           notes=$(cat <<'EOF'
-          Firmware for the Xteink X4, X3, X4 Classic and X4 Pro, built automatically from this repository.
+          Firmware for the Xteink X4, X3, X4 Classic and X4 Pro, and the Boox Picco, built automatically from this repository.
 
           **To install:** download the file for your device below, then flash it with the
           CrossPoint web flasher (https://crosspointreader.com/#flash-tools) in Chrome or
@@ -170,6 +186,8 @@ jobs:
           - `sami-firmware-x3.bin` — Xteink **X3** (experimental)
           - `sami-firmware-x4c.bin` — Xteink **X4 Classic** (experimental, not yet tried on a real one)
           - `sami-firmware-x4pro.bin` — Xteink **X4 Pro** (experimental, not yet tried on a real one)
+          - `sami-firmware-picco.bin` — Boox **Picco** (experimental, not yet tried on a real one). It replaces
+            the Boox firmware and is written to the Picco's app slot at 0xE0000: see the install guide.
           EOF
           )
           if [ -n "$news" ]; then
@@ -180,6 +198,7 @@ jobs:
             gh release delete "$tag" --cleanup-tag --yes
           fi
           gh release create "$tag" sami-firmware.bin sami-firmware-x3.bin sami-firmware-x4c.bin sami-firmware-x4pro.bin \
+            sami-firmware-picco.bin \
             --target "${{ github.sha }}" \
             --title "$title" \
             --notes "$notes"

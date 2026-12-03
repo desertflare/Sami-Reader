@@ -8,6 +8,8 @@
 #include "epd_x3.h"
 #elif BOARD_DISPLAY_XTEINK_S3
 #include "epd_xteink_s3.h"
+#elif BOARD_DISPLAY_PICCO
+#include "epd_picco.h"
 #else
 #include "epd.h"
 #endif
@@ -29,6 +31,7 @@
 #include "microreader/content/BookIndex.h"
 #include "microreader/content/mrb/MrbConverter.h"
 #include "microreader/display/DrawBuffer.h"
+#include "picco_i2c.h"
 #include "runtime.h"
 #include "sdcard.h"
 #include "serial_communication.h"
@@ -52,7 +55,7 @@ static void verify_ota() {
 static constexpr gpio_num_t kPowerPin = board::kPowerButton;
 static constexpr uint32_t kPowerWakeupMs = 250;
 
-#if BOARD_DISPLAY_XTEINK_S3
+#if BOARD_POWER_RAIL
 // Drive a pin to `level`, then release any hold that kept it through deep
 // sleep, so it never glitches.
 static void drive_releasing_hold(gpio_num_t pin, int level) {
@@ -70,14 +73,21 @@ static void hold_for_sleep(gpio_num_t pin, int level) {
   gpio_hold_en(pin);
 }
 
-// X4 Classic / X4 Pro: switch on the master peripheral/panel rail before
-// anything else touches the display or the SD card (and keep the X4 Pro's
-// front light off: Sami doesn't use it yet).
+// X4 Classic / X4 Pro / Picco: switch on the peripheral/panel power rail
+// before anything else touches the display or the SD card (and keep the X4
+// Pro's front light off: Sami doesn't use it yet). The Picco's power latch
+// goes HIGH first, as its stock firmware does.
 static void power_rail_on() {
-  drive_releasing_hold(board::kPowerRail, 1);
+#if BOARD_POWER_LATCH
+  drive_releasing_hold(board::kPowerLatch, 1);
+#endif
+  drive_releasing_hold(board::kPowerRail, board::kPowerRailOnLevel);
 #if BOARD_FRONTLIGHT_PWM
   drive_releasing_hold(board::kLightCool, 0);
   drive_releasing_hold(board::kLightWarm, 0);
+#endif
+#if BOARD_DISPLAY_PICCO
+  vTaskDelay(pdMS_TO_TICKS(20));  // let the panel and SD card power up
 #endif
 }
 #endif
@@ -87,7 +97,7 @@ static void power_rail_on() {
 #if SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
   esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL << kPowerPin, ESP_GPIO_WAKEUP_GPIO_LOW);
 #else
-  // ESP32-S3 (X4 Classic): RTC "ext1" wake-up. Wait until the button is let
+  // ESP32-S3 (X4 Classic, X4 Pro, Picco): RTC "ext1" wake-up. Wait until the button is let
   // go, or it would wake the reader straight away.
   gpio_set_direction(kPowerPin, GPIO_MODE_INPUT);
   gpio_set_pull_mode(kPowerPin, GPIO_PULLUP_ONLY);
@@ -100,13 +110,26 @@ static void power_rail_on() {
   rtc_gpio_pulldown_dis(kPowerPin);
   rtc_gpio_pullup_en(kPowerPin);
 #endif
-#if BOARD_DISPLAY_XTEINK_S3
-  // Keep the main rail and the panel's RESET line HIGH through sleep (the
-  // panel stays powered), and the SD card (and the X4 Pro's touch panel and
-  // front light) switched off.
-  hold_for_sleep(board::kPowerRail, 1);
-  hold_for_sleep(board::kEpdRst, 1);
+#if BOARD_POWER_RAIL
+#if BOARD_POWER_LATCH
+  hold_for_sleep(board::kPowerLatch, 1);
+#endif
+#if BOARD_SD_SDMMC && !BOARD_SD_POWER_SWITCH
+  // Picco: the rail below powers the card too. Park its bus LOW before the
+  // rail drops, so the bus can't feed the unpowered card.
+  for (gpio_num_t pin : {board::kSdClk, board::kSdCmd, board::kSdD0, board::kSdD1, board::kSdD2, board::kSdD3})
+    hold_for_sleep(pin, 0);
+#endif
+  // X4 Classic / X4 Pro: the main rail and the panel's RESET line stay HIGH
+  // through sleep (the panel stays powered). Picco: the rail goes off, and
+  // RESET is held LOW so it can't feed the unpowered panel.
+  hold_for_sleep(board::kPowerRail,
+                 board::kPowerRailOnInSleep ? board::kPowerRailOnLevel : !board::kPowerRailOnLevel);
+  hold_for_sleep(board::kEpdRst, board::kEpdRstSleepLevel);
+  // The SD card (and the X4 Pro's touch panel and front light) switched off.
+#if BOARD_SD_POWER_SWITCH && BOARD_SD_SDMMC
   hold_for_sleep(board::kSdPower, !board::kSdPowerOnLevel);
+#endif
 #if BOARD_TOUCH_GT911
   hold_for_sleep(board::kTouchPower, !board::kTouchPowerOnLevel);
 #endif
@@ -170,7 +193,7 @@ static void verify_wakeup_press() {
 }
 
 extern "C" void app_main(void) {
-#if BOARD_DISPLAY_XTEINK_S3 && !defined(QEMU_BUILD)
+#if BOARD_POWER_RAIL && !defined(QEMU_BUILD)
   power_rail_on();
 #endif
   verify_ota();
@@ -232,6 +255,14 @@ extern "C" void app_main(void) {
   }
 
   serial_start();
+
+#if BOARD_FRONTLIGHT_I2C && !defined(QEMU_BUILD)
+  picco_i2c::light_off();  // Sami doesn't use the front light yet
+#endif
+#if BOARD_CHARGER_SGM41562 && !defined(QEMU_BUILD)
+  if (picco_i2c::configure_charger())
+    MR_LOGI("app", "Charger configured");
+#endif
 
 #if BOARD_HAS_TOUCH && !defined(QEMU_BUILD)
   // The touch panel stands in for the missing front buttons.
@@ -435,7 +466,13 @@ extern "C" void app_main(void) {
   gpio_hold_en(board::kSdPower);
   gpio_deep_sleep_hold_en();
 #endif
-  // Enter deep sleep; wake on power button press (active LOW, GPIO 3).
+#if BOARD_HAS_TOUCH
+  input.sleep_touch();
+#endif
+#if BOARD_FRONTLIGHT_I2C
+  picco_i2c::light_off();
+#endif
+  // Enter deep sleep; wake on power button press (active LOW).
   sleep_until_power_button();
 #endif  // QEMU_BUILD
 }

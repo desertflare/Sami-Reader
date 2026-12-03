@@ -1,5 +1,4 @@
-Build 13 - X4 Pro (experimental) and touch
-- New: an experimental version for the Xteink X4 Pro, `sami-firmware-x4pro.bin`. It hasn't run on a real X4 Pro yet, so treat it as a test: back up your reader first, and please report what you see. The front light stays off for now; text is black & white.
-- Touch (X4 Pro): tap a cover, a list row or a setting to open or change it. On a book page, tap the left or right side to turn the page, the middle for the book menu. Swipe left or right to turn pages, up or down to move through a list, right to go back. The bottom edge of the screen, where ◀ ▶ ▼ ▲ are shown, works as those buttons, and the touch Home key is ◀.
-- X4 Classic: the two side buttons were the wrong way round (the left one went forward). Now the right one goes forward.
-- Nothing changes on the X4 or X3.
+Build 14 - Boox Picco (experimental)
+- New: an experimental version for the Boox Picco, `sami-firmware-picco.bin`. It hasn't run on a real Picco yet, so treat it as a test. It replaces the Boox firmware: back up the whole flash first and install it with esptool into the app slot at 0xE0000 (see "Installing on the Boox Picco" in the README). The front light stays off for now; text and pictures are black & white.
+- It works out which of the Picco's four screens your unit has, and uses the Boox firmware's waveforms for it. Touch works as on the X4 Pro: tap covers, rows and settings; tap the sides of a book page to turn it, the middle for the book menu; swipe to turn pages, scroll lists and go back; the bottom edge of the screen is the ◀ ▶ ▼ ▲ buttons. The side keys turn pages.
+- Nothing changes on the X4, X3, X4 Classic or X4 Pro.

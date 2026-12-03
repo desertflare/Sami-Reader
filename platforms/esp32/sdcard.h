@@ -46,9 +46,12 @@ inline bool sd_mounted() {
 
 #elif BOARD_SD_SDMMC
 // -----------------------------------------------------------------------
-// X4 Classic: 1-bit SD/MMC. The card ignores SPI mode on this board. Its
-// power switch (active LOW) is cycled before mounting, as the stock firmware
-// does: off for 80 ms, on, 120 ms to settle.
+// X4 Classic / X4 Pro: 1-bit SD/MMC. The card ignores SPI mode on these
+// boards. Its power switch (active LOW) is cycled before mounting, as the
+// stock firmware does: off for 80 ms, on, 120 ms to settle.
+// Picco: 4-bit SD/MMC, powered by the main rail (already on, and feeding the
+// display too, so not cycled). The deep-sleep path holds its pins LOW; they
+// are let go first.
 // -----------------------------------------------------------------------
 #include "driver/gpio.h"
 #include "driver/sdmmc_host.h"
@@ -59,6 +62,7 @@ inline bool sd_mounted() {
 static sdmmc_card_t* sd_card_ = nullptr;
 
 inline void sd_power_cycle_() {
+#if BOARD_SD_POWER_SWITCH
   constexpr int kOn = board::kSdPowerOnLevel;
   gpio_set_direction(board::kSdPower, GPIO_MODE_OUTPUT);
   gpio_set_level(board::kSdPower, !kOn);
@@ -67,6 +71,10 @@ inline void sd_power_cycle_() {
   vTaskDelay(pdMS_TO_TICKS(80));
   gpio_set_level(board::kSdPower, kOn);
   vTaskDelay(pdMS_TO_TICKS(120));
+#else
+  for (gpio_num_t pin : {board::kSdClk, board::kSdCmd, board::kSdD0, board::kSdD1, board::kSdD2, board::kSdD3})
+    gpio_hold_dis(pin);
+#endif
 }
 
 inline bool sd_init() {
@@ -75,10 +83,15 @@ inline bool sd_init() {
   host.max_freq_khz = SDMMC_FREQ_DEFAULT;  // 20 MHz
 
   sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
-  slot.width = 1;
+  slot.width = board::kSdWidth;
   slot.clk = board::kSdClk;
   slot.cmd = board::kSdCmd;
   slot.d0 = board::kSdD0;
+#if BOARD_SD_SDMMC_4BIT
+  slot.d1 = board::kSdD1;
+  slot.d2 = board::kSdD2;
+  slot.d3 = board::kSdD3;
+#endif
   slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
 
   esp_vfs_fat_mount_config_t mnt{};
@@ -99,7 +112,7 @@ inline bool sd_init() {
     return false;
 
   float mb = (float)sd_card_->csd.capacity * sd_card_->csd.sector_size / (1024.0f * 1024.0f);
-  ESP_LOGI(kSdTag, "SD mounted at %s (%.0f MB, SD/MMC 1-bit)", SD_MOUNT, mb);
+  ESP_LOGI(kSdTag, "SD mounted at %s (%.0f MB, SD/MMC %d-bit)", SD_MOUNT, mb, board::kSdWidth);
   return true;
 }
 

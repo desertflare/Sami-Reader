@@ -1,13 +1,15 @@
 #pragma once
 
 // The board's I2C bus, shared by everything on it: the battery gauge (X3,
-// X4 Classic, X4 Pro) and the touch panel (X4 Pro). One bus handle, created
+// X4 Classic, X4 Pro), the touch panel (X4 Pro, Picco), and the Picco's
+// charger and front light. One bus handle, created
 // on first use; the ESP-IDF I2C master driver serialises transactions from
 // different tasks on it.
 
 #include "board.h"
 
-#if BOARD_BATTERY_BQ27220 || BOARD_BATTERY_CW2017 || BOARD_TOUCH_GT911
+#if BOARD_BATTERY_BQ27220 || BOARD_BATTERY_CW2017 || BOARD_TOUCH_GT911 || BOARD_TOUCH_TMA525C || \
+    BOARD_CHARGER_SGM41562 || BOARD_FRONTLIGHT_I2C
 #define BOARD_HAS_I2C 1
 #include "driver/i2c_master.h"
 

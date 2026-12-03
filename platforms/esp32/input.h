@@ -30,9 +30,10 @@ extern volatile uint8_t g_serial_buttons;
 //
 // GPIO 3: Power button, digital active-LOW with internal pull-up
 //
-// X4 Classic, X4 Pro (BOARD_BUTTONS_GPIO): one active-LOW GPIO per button,
-// with the same roles (see board.h). The X4 Pro has only the two page keys;
-// its touch panel stands in for the rest (touch.h, start_touch()).
+// X4 Classic, X4 Pro, Picco (BOARD_BUTTONS_GPIO): one active-LOW GPIO per
+// button, with the same roles (see board.h). The X4 Pro and the Picco have
+// only the two page keys; the touch panel stands in for the rest (touch.h,
+// start_touch()).
 //
 // Buttons are sampled every 5ms by an esp_timer callback. Rising edges
 // are latched so that brief presses between frame polls are never lost.
@@ -123,7 +124,17 @@ class Esp32InputSource final : public microreader::IInputSource {
   // Start reading the touch panel (call once its power rail is on).
   void start_touch() {
     if (touch_.begin())
-      xTaskCreate(touch_task_, "touch", 4096, this, 4, nullptr);
+      xTaskCreate(touch_task_, "touch", 4096, this, 4, const_cast<TaskHandle_t*>(&touch_task_handle_));
+  }
+
+  // Stop reading it and put it to sleep, before deep sleep.
+  void sleep_touch() {
+    if (touch_task_handle_) {
+      touch_stop_ = true;  // let it finish the read it may be in
+      for (int i = 0; i < 20 && touch_task_handle_; ++i)
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    touch_.sleep();
   }
 #endif
 
@@ -282,6 +293,8 @@ class Esp32InputSource final : public microreader::IInputSource {
 #if BOARD_HAS_TOUCH
   // ---- Touch panel (polled every 20 ms from its own task) ----
   touch::Panel touch_;
+  TaskHandle_t volatile touch_task_handle_ = nullptr;
+  volatile bool touch_stop_ = false;
   bool t_down_ = false;        // a finger is on the screen
   bool t_home_ = false;        // the Home key is held
   int16_t t_[4] = {};          // this touch: x0, y0 (down), x1, y1 (latest)
@@ -291,10 +304,12 @@ class Esp32InputSource final : public microreader::IInputSource {
 
   static void touch_task_(void* arg) {
     auto* self = static_cast<Esp32InputSource*>(arg);
-    for (;;) {
+    while (!self->touch_stop_) {
       self->touch_poll_();
       vTaskDelay(pdMS_TO_TICKS(20));
     }
+    self->touch_task_handle_ = nullptr;
+    vTaskDelete(nullptr);
   }
 
   void push_press_(uint8_t btn_idx) {
@@ -310,7 +325,7 @@ class Esp32InputSource final : public microreader::IInputSource {
     touch::Sample s;
     if (!touch_.read(s)) {
       // A finger that stopped being reported a while ago has lifted.
-      if (t_down_ && now - t_last_ms_ > 400)
+      if (t_down_ && now - t_last_ms_ > touch::kLiftTimeoutMs)
         finish_touch_();
       return;
     }

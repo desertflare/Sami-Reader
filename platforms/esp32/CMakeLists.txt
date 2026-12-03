@@ -56,7 +56,7 @@ set(MINIZ_DIR ${CMAKE_CURRENT_LIST_DIR}/../../third_party/miniz)
 if(MICROREADER_X3_BUILD)
     idf_build_set_property(COMPILE_DEFINITIONS "-DMICROREADER_X3" APPEND)
 endif()
-# Same for the X4 Classic and X4 Pro, which also need the S3's SD/MMC driver.
+# Same for the X4 Classic, X4 Pro and Picco, which also need the S3's SD/MMC driver.
 set(board_requires "")
 if(MICROREADER_X4C_BUILD)
     idf_build_set_property(COMPILE_DEFINITIONS "-DMICROREADER_X4C" APPEND)
@@ -65,6 +65,10 @@ endif()
 if(MICROREADER_X4PRO_BUILD)
     idf_build_set_property(COMPILE_DEFINITIONS "-DMICROREADER_X4PRO" APPEND)
     list(APPEND board_requires esp_driver_sdmmc esp_driver_i2c esp_driver_usb_serial_jtag)
+endif()
+if(MICROREADER_PICCO_BUILD)
+    idf_build_set_property(COMPILE_DEFINITIONS "-DMICROREADER_PICCO" APPEND)
+    list(APPEND board_requires esp_driver_sdmmc esp_driver_i2c esp_driver_usb_serial_jtag esp_adc)
 endif()
 
 idf_component_register(

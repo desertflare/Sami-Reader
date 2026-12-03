@@ -349,9 +349,10 @@ class Esp32WifiTransfer final : public microreader::IWifiTransfer {
       return true;
     if (!base_ready_) {
       esp_err_t err = nvs_flash_init();
-#if !BOARD_DISPLAY_XTEINK_S3
-      // (Not on the X4 Classic: its NVS holds the factory's record of which
-      // display the unit has, which the display driver needs at every boot.)
+#if !BOARD_KEEP_VENDOR_NVS
+      // (Not on the X4 Classic / X4 Pro, whose NVS holds the factory's record
+      // of which display the unit has, nor on the Picco, which keeps Boox's
+      // NVS for its stock recovery app.)
       if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         nvs_flash_erase();
         err = nvs_flash_init();

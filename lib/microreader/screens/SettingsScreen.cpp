@@ -297,7 +297,8 @@ void SettingsScreen::on_start() {
 // may hold the original firmware's data there), and booting the other
 // firmware slot from here isn't safe on the X3's layout and untested on the
 // others — the web flasher is the way to switch.
-#if defined(ESP_PLATFORM) && !defined(MICROREADER_X3) && !defined(MICROREADER_X4C) && !defined(MICROREADER_X4PRO)
+#if defined(ESP_PLATFORM) && !defined(MICROREADER_X3) && !defined(MICROREADER_X4C) && !defined(MICROREADER_X4PRO) && \
+    !defined(MICROREADER_PICCO)
   if (app_ && app_->has_invalidate_font_fn()) {
     idx_invalidate_font_ = count();
     add_item("Invalidate Font");

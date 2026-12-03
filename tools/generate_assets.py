@@ -14,7 +14,7 @@ bin_path = os.path.join(esp32_dir, "assets.bin")
 asm_path = os.path.join(esp32_dir, "assets_embedded.S")
 
 pioenv = env["PIOENV"]
-if "x4c" in pioenv or "x4pro" in pioenv:
+if "x4c" in pioenv or "x4pro" in pioenv or "picco" in pioenv:
     assets = build_assets.X4C_ASSETS
 elif "x3" in pioenv:
     assets = build_assets.X3_ASSETS

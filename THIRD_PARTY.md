@@ -51,6 +51,26 @@ Copyright (c) 2026 FreeInk: its `XTEINK_X4_CLASSIC` and `XTEINK_X4_PRO`
 board profiles, `XteinkDetect`, `Uc8179Driver`, `Uc8279X4Driver`,
 `InputManager`, `PowerManager` and `BatteryMonitor`.
 
+## Boox Picco support
+
+The Boox Picco support — the pins, power rail, power latch and sleep holds in
+`platforms/esp32/board.h` and `main.cpp`, the panel identification (user-ID
+and version reads), the SSD1677 init tables and refresh sequences for the
+YRD0426, DEPG0397 and OPM040B3 panels and the SSD2677 init table, pixel
+packing and refresh flow for the SE0400NQW47 panel in
+`platforms/esp32/epd_picco.h`, the panel waveform tables in
+`platforms/esp32/epd_picco_luts.h`, the TMA525C touch protocol in `touch.h`,
+the SGM41562 charger set-up and front-light registers in `picco_i2c.h`, the
+battery voltage tables in `runtime.h`, and the stock partition layout in
+`platforms/esp32/picco_16MB.csv` — is ported from the **FreeInk SDK**
+(https://github.com/Free-Ink/freeink-sdk), MIT License (text above),
+Copyright (c) 2026 FreeInk: its `PICCO` board profile, `Ssd1677Driver`,
+`Ssd2677Driver`, `Ssd1677Luts.h`, `Ssd2677Luts.h`, `InputManager`,
+`PowerManager`, `BatteryMonitor` and `FrontlightManager`, which recovered
+these details from the Picco's stock firmware. The partition layout matches
+CrossPoint's `partitions_picco.csv`
+(https://github.com/crosspoint-reader/crosspoint-reader, MIT License).
+
 ## Reader fonts: Literata and Atkinson Hyperlegible
 
 `resources/fonts/literata.*` and `resources/fonts/atkinson.*` are bitmap

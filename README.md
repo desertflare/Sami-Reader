@@ -1,6 +1,6 @@
 # Sami
 
-**Free, open-source firmware for the Xteink X4 and Xteink X3 e-readers (and, experimentally, the X4 Classic and X4 Pro), built on [Microreader](https://github.com/CidVonHighwind/microreader)** — so it's super fast — with a cover home page of your last nine books, reading statistics and a daily goal, sleep screens that change every night, four built-in reading fonts and Wi-Fi book transfer from any phone or computer.
+**Free, open-source firmware for the Xteink X4 and Xteink X3 e-readers (and, experimentally, the X4 Classic, X4 Pro and Boox Picco), built on [Microreader](https://github.com/CidVonHighwind/microreader)** — so it's super fast — with a cover home page of your last nine books, reading statistics and a daily goal, sleep screens that change every night, four built-in reading fonts and Wi-Fi book transfer from any phone or computer.
 
 ![Sami on the Xteink X4: cover home page with nine books, Reading Stats, book-cover sleep screen and a page in Literata](images/sami/hero.png)
 
@@ -13,13 +13,15 @@
   &nbsp;·&nbsp;
   <a href="../../releases/latest/download/sami-firmware-x4pro.bin"><b>⬇ X4 Pro (experimental)</b></a>
   &nbsp;·&nbsp;
+  <a href="../../releases/latest/download/sami-firmware-picco.bin"><b>⬇ Boox Picco (experimental)</b></a>
+  &nbsp;·&nbsp;
   <a href="../../releases">All releases</a>
   &nbsp;·&nbsp;
   <a href="#installing">How to install</a>
 </p>
 
 > [!NOTE]
-> **New in Build 13:** an experimental version for the **Xteink X4 Pro**, with touch — not yet tried on a real one, so testers are very welcome. The X4 Classic version (Build 12) now turns forward with its right-hand button. Nothing changes on the X4 or X3.
+> **New in Build 14:** an experimental version for the **Boox Picco**, with touch — not yet tried on a real one, so testers are very welcome. It replaces the Boox firmware, so read [Installing on the Boox Picco](#installing-on-the-boox-picco) first. Build 13 added the **Xteink X4 Pro**. Nothing changes on the X4, X3, X4 Classic or X4 Pro.
 
 ---
 
@@ -31,7 +33,7 @@ What Sami adds is everything around the reading: a home page that opens on the b
 
 It's a personal project, made for daily reading on a pocket-sized device. Every change is built automatically and published on the [Releases](../../releases) page, so installing or updating is a download and a few clicks in the browser.
 
-## Available for X4, X3, X4 Classic and X4 Pro
+## Available for X4, X3, X4 Classic, X4 Pro and Boox Picco
 
 | Device | Firmware file | Status |
 |---|---|---|
@@ -39,6 +41,7 @@ It's a personal project, made for daily reading on a pocket-sized device. Every 
 | **Xteink X3** | [`sami-firmware-x3.bin`](../../releases/latest/download/sami-firmware-x3.bin) | **Experimental** — runs on a real X3 (screen, buttons and reading confirmed), still collecting feedback |
 | **Xteink X4 Classic** (X4 V2) | [`sami-firmware-x4c.bin`](../../releases/latest/download/sami-firmware-x4c.bin) | **Experimental, untested** — builds, but hasn't run on a real X4 Classic yet. Testers welcome |
 | **Xteink X4 Pro** | [`sami-firmware-x4pro.bin`](../../releases/latest/download/sami-firmware-x4pro.bin) | **Experimental, untested** — builds, but hasn't run on a real X4 Pro yet. Testers welcome |
+| **Boox Picco** (BOOX Tiles) | [`sami-firmware-picco.bin`](../../releases/latest/download/sami-firmware-picco.bin) | **Experimental, untested** — builds, but hasn't run on a real Picco yet. Replaces the Boox firmware. Testers welcome |
 
 All versions are built from the same code and have the same features. The X3 build drives the X3's 792×528 screen (either of its two display controllers, detected at start-up), its battery gauge and SD card power switch, and stores all four fonts ready to use inside the firmware.
 
@@ -46,8 +49,10 @@ The X4 Classic has the X4's screen size but a different chip (ESP32-S3) and diff
 
 The X4 Pro is an X4 Classic with a touchscreen and a front light, and only two page buttons. Touch stands in for the rest: tap a cover, a list row or a setting to open or change it; on a book page, tap the left or right side to turn the page and the middle for the book menu; swipe left or right to turn pages, up or down to move through a list, and right to go back. The bottom edge of the screen, where ◀ ▶ ▼ ▲ are shown, works as those four buttons, and the touch Home key is ◀. The front light stays off for now.
 
+The Boox Picco is a 3.97" reader with the same 800×480 resolution, an ESP32-S3, a touchscreen, a front light and three keys (power and two page keys on the side). It works like the X4 Pro: touch stands in for the four front buttons, the same way. Its build finds out at start-up which of the Picco's four screens the unit has (three with an SSD1677 controller, one with an SSD2677) and drives each with the waveforms from the Boox firmware; it reads the SD card over the S3's 4-bit SD interface, and the battery from its voltage, with the Boox firmware's tables for the Picco's high-voltage cell. Text and pictures are black & white, and the front light stays off for now. Sami goes into the Picco's app slot and leaves the Boox start-up code, settings area and recovery app alone.
+
 > [!IMPORTANT]
-> The files are **not interchangeable**. The X4 file on an X3 (or the other way round) gives a scrambled screen, and the X4 and X3 files don't run on an X4 Classic or X4 Pro at all. If that happens, just flash the right file — see [Installing](#installing).
+> The files are **not interchangeable**. The X4 file on an X3 (or the other way round) gives a scrambled screen, the X4 and X3 files don't run on the ESP32-S3 readers at all, and the S3 files (X4 Classic, X4 Pro, Picco) each expect their own reader's wiring. If that happens, just flash the right file — see [Installing](#installing).
 
 ## Features
 
@@ -187,6 +192,26 @@ Your books, reading positions and settings live on the SD card and are kept.
 
 **Which version do I have?** It's under the title in Settings, e.g. *Build 11 (2.0-dev…)*.
 
+### Installing on the Boox Picco
+
+The Picco is installed differently: Sami **replaces the Boox firmware** (the Picco has one app slot), and goes in with [esptool](https://docs.espressif.com/projects/esptool/en/latest/) from the command line (`pip install esptool`). It's experimental and hasn't run on a real Picco yet, so **make a full backup first** — with it you can always put the Boox firmware back.
+
+1. Download [`sami-firmware-picco.bin`](../../releases/latest/download/sami-firmware-picco.bin).
+2. Turn the Picco on and plug it into the computer with a USB-C data cable. Find its port (Windows: `COM3` or similar in Device Manager; Mac: `/dev/cu.usbmodem…`; Linux: `/dev/ttyACM0`).
+3. **Back up** the whole 16 MB flash (a few minutes) and keep the file somewhere safe:
+   ```bash
+   python -m esptool --chip esp32s3 --port PORT read_flash 0 0x1000000 picco-backup.bin
+   ```
+4. **Flash Sami into the app slot at 0xE0000** — that address only, never `0x0`:
+   ```bash
+   python -m esptool --chip esp32s3 --port PORT write_flash 0xE0000 sami-firmware-picco.bin
+   ```
+5. Unplug and hold **power** for a few seconds. First time only: set the date in Settings.
+
+**Going back:** write the backup over the whole flash: `python -m esptool --chip esp32s3 --port PORT write_flash 0 picco-backup.bin`.
+
+On the Picco, tap the bottom edge of the screen (where ◀ ▶ ▼ ▲ are shown) for those buttons; the side keys turn pages. If something looks wrong — the picture upside down or mirrored, taps landing in the wrong place, a key doing the wrong thing, a blank screen — please open an issue with what you saw and, if you can, the serial log (`pio device monitor -b 115200`), which names the screen your unit has.
+
 <details>
 <summary>Flashing from the command line instead (esptool)</summary>
 
@@ -247,8 +272,8 @@ Page-turn and menu directions can be flipped in **Settings → Side Paging / Bot
 
 Every push to this repository runs [`.github/workflows/build-firmware.yml`](.github/workflows/build-firmware.yml), which:
 
-1. builds the four firmware files (`esp32c3` for the X4, `esp32c3-x3` for the X3, `esp32s3-x4c` for the X4 Classic, `esp32s3-x4pro` for the X4 Pro) with exFAT support,
-2. checks each file is a valid app image, that the files for different readers differ, that the X4 Classic and X4 Pro files are for the ESP32-S3, and that each fits its device's firmware slot (X4: 6.25 MB, X3: 7.4 MB, X4 Classic and X4 Pro: 7.9 MB),
+1. builds the five firmware files (`esp32c3` for the X4, `esp32c3-x3` for the X3, `esp32s3-x4c` for the X4 Classic, `esp32s3-x4pro` for the X4 Pro, `esp32s3-picco` for the Boox Picco) with exFAT support,
+2. checks each file is a valid app image, that the files for different readers differ, that the X4 Classic, X4 Pro and Picco files are for the ESP32-S3, and that each fits its device's firmware slot (X4: 6.25 MB, X3: 7.4 MB, X4 Classic and X4 Pro: 7.9 MB, Picco: 14.4 MB),
 3. checks the X4's reader fonts still fit next to the firmware in the chip's 8 MB flash window ([`tools/check_font_space.py`](tools/check_font_space.py)) and prints how many text sizes of each font load at once,
 4. publishes them as a release — for pushes to `main` only; other branches keep their files with the run, under *Artifacts*.
 
@@ -269,6 +294,8 @@ pio run -e esp32c3            # Xteink X4  → .pio/build/esp32c3/firmware.bin
 pio run -e esp32c3-x3         # Xteink X3  → .pio/build/esp32c3-x3/firmware.bin
 pio run -e esp32s3-x4c        # Xteink X4 Classic → .pio/build/esp32s3-x4c/firmware.bin
 pio run -e esp32s3-x4pro      # Xteink X4 Pro → .pio/build/esp32s3-x4pro/firmware.bin
+pio run -e esp32s3-picco      # Boox Picco → .pio/build/esp32s3-picco/firmware.bin (flash with esptool at 0xE0000;
+                              #   `-t upload` refuses, as it would overwrite the Picco's recovery app)
 pio run -e esp32c3 -t upload  # build and flash over USB
 pio device monitor -b 115200  # serial log
 ```
